@@ -1,0 +1,251 @@
+/* 1期（半年）ごとの進行。流れ：方針を選ぶ → その期の事件（史実の固定の事件を日付順に、続けて条件つきの事件を抽選）→ 期末。
+ * 試作は 1921年11月〜1925年9月（8期）。以降の期と、結末の判定・図鑑は、まだ作っていない（仕様書11章）。
+ * 進み具合はすべて S（保存データ）に入れる。乱数は seed と呼び出し回数（rc）から復元する。 */
+(function (g) {
+  const VIS = ['fin', 'eco', 'life', 'opn', 'par', 'aP', 'aL', 'nP', 'nL'];       // 画面に出す指標
+  const HID = ['res', 'crt', 'ctl', 'mil'];                                          // 画面に出さない値（prs は計算で出す）
+  const LEAN = { aL: 1, nL: 1 };                                                     // −100〜100。ほかは 0〜100
+  const RELS = ['us', 'uk', 'cn', 'su'];
+  const P = DATA_PERIODS;
+  const EV = {};
+  DATA_EVENTS.forEach((e) => { EV[e.id] = e; });
+  const LAST = P.length - 1;
+  const VER = 1;                                              // 保存データの版。形が変わったら上げる（古い保存は、開始画面に戻る）
+  let R = null;
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const snap = (S) => { const o = {}; VIS.concat(HID, ['prs']).forEach((k) => { o[k] = S[k]; }); RELS.forEach((k) => { o['rel_' + k] = S.rel[k]; }); return o; };
+
+  function normalize(S) {
+    VIS.concat(HID).forEach((k) => { S[k] = LEAN[k] ? clamp(S[k], -100, 100) : clamp(S[k], 0, 100); });
+    RELS.forEach((k) => { S.rel[k] = clamp(S.rel[k], -100, 100); });
+  }
+  function addFx(S, fx) { if (fx) for (const k in fx) S[k] += fx[k]; }
+  function addRel(S, rel) { if (rel) for (const k in rel) S.rel[k] += rel[k]; }
+
+  /* 開戦圧力（計算で出す。画面には出さない）。軍の強硬さ・対米・対中の関係・世論の熱・資源から。
+   * 設計値：開始時にちょうど10になるよう、基準を引いている。重みは、実装のあとの検査で調整する（仕様書3章）。 */
+  function calcPressure(S) {
+    const lean = ((S.aL + S.nL) / 2 + 100) / 2;
+    const raw = 0.30 * lean + 0.25 * (100 - S.rel.us) / 2 + 0.20 * (100 - S.rel.cn) / 2 + 0.15 * S.opn + 0.10 * (100 - S.res);
+    return Math.max(0, Math.round(raw - 40));
+  }
+
+  /* ---- 条件 ---- */
+  function whenOk(S, w) {
+    if (!w) return true;
+    if (w.pMin != null && S.p < w.pMin) return false;
+    if (w.pMax != null && S.p > w.pMax) return false;
+    for (const k in (w.min || {})) if (S[k] < w.min[k]) return false;
+    for (const k in (w.max || {})) if (S[k] > w.max[k]) return false;
+    for (const f of (w.flags || [])) if (!S.flags[f]) return false;
+    for (const f of (w.notFlags || [])) if (S.flags[f]) return false;
+    return true;
+  }
+  // 統帥権の仕組み：軍の力や統制力が足りないと、選べない選択肢がある
+  function gateFail(S, gate) {
+    for (const c of (gate || [])) {
+      if (c.min != null && S[c.stat] < c.min) return c.reason;
+      if (c.max != null && S[c.stat] > c.max) return c.reason;
+    }
+    return null;
+  }
+
+  /* ---- 期の進行 ---- */
+  function startPeriod(S, idx) {
+    S.p = idx;
+    S.queue = DATA_EVENTS.filter((e) => e.kind === 'fixed' && e.p === idx)
+      .map((e, i) => ({ id: e.id, d: e.date, i })).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i)).map((x) => x.id);
+    S.drawnTried = false;
+    S.cur = null;
+    S.phase = 'policy';
+  }
+  function drawEvent(S) {
+    const pool = DATA_EVENTS.filter((e) => e.kind === 'draw' && !(e.once && S.done[e.id]) && !(S.cd[e.id] && S.p < S.cd[e.id]) && whenOk(S, e.when));
+    if (!pool.length || !R.chance(0.6)) return null;
+    return R.weighted(pool, (e) => e.weight || 1).id;
+  }
+  function advance(S) {
+    for (;;) {
+      while (S.queue.length) {
+        const id = S.queue.shift();
+        const ev = EV[id];
+        if (!ev || !whenOk(S, ev.when) || (ev.once && S.done[id])) continue;
+        S.cur = id; S.phase = 'event'; return;
+      }
+      if (!S.drawnTried) {
+        S.drawnTried = true;
+        const id = drawEvent(S);
+        if (id) S.queue.push(id);
+        continue;
+      }
+      return endPeriod(S);
+    }
+  }
+  function endPeriod(S) {
+    S.life = S.life + Math.round((S.eco - 50) / 20);          // 景気が暮らしに響く（設計値）
+    if (S.life < 35) S.par -= 1;                              // 暮らしが苦しいと、政党への不信が積もる（設計値）
+    normalize(S);
+    S.prs = calcPressure(S);
+    if (S.p === 0) S.snap0 = { us: S.rel.us };                // ワシントン会議の直後の対米関係（終了時の検査で、あとの低下を測る）
+    if (S.p >= LAST) return finish(S);
+    startPeriod(S, S.p + 1);
+  }
+  function finish(S) {
+    const st = DATA_START;
+    const us0 = S.snap0 ? S.snap0.us : st.rel.us;
+    const checks = [
+      { t: '加藤高明内閣（護憲三派）が成立している', ok: S.cab.name === '加藤高明内閣' },
+      { t: '政党の力が、開始時（' + st.par + '）より高い', ok: S.par > st.par },
+      { t: '米との関係が、ワシントン会議の直後（' + Math.round(us0) + '）より悪い（移民法などのあと）', ok: S.rel.us < us0 },
+      { t: 'ソ連との関係が、開始時（' + st.rel.su + '）より良い（日ソ基本条約のあと）', ok: S.rel.su > st.rel.su },
+      { t: '軍事費の比率が、開始時（' + st.mil + '%）より低い', ok: S.mil < st.mil },
+      { t: '海軍の傾きが、開始時（' + st.nL + '）より強硬', ok: S.nL > st.nL },
+    ];
+    S.phase = 'ended';
+    S.result = { checks, endLabel: P[LAST].label };
+  }
+
+  /* ---- 方針 ---- */
+  function policies(S) {
+    return DATA_POLICIES.map((p) => { const why = gateFail(S, p.gate); return { id: p.id, label: p.label, desc: p.desc, ok: !why, reason: why }; });
+  }
+  function doPolicy(S, id) {
+    if (S.phase !== 'policy') return false;
+    const p = DATA_POLICIES.find((x) => x.id === id);
+    if (!p || gateFail(S, p.gate)) return false;
+    S.prev = snap(S);                                  // チップの変化は、直前の1つの行動（方針・事件）による分を出す
+    addFx(S, p.fx); addRel(S, p.rel);
+    if (id === 'coop') S.coop++;
+    S.policyLast = id;
+    normalize(S);
+    S.prs = calcPressure(S);
+    advance(S);
+    S.rc = R.calls();
+    return true;
+  }
+
+  /* ---- 事件 ---- */
+  function checkInfo(S, ch) {
+    if (!ch.check) return null;
+    const have = S[ch.check.stat], need = ch.check.dc, d = have - need;
+    const label = d >= 10 ? '確実に勝てる' : d >= 3 ? '有利' : d >= -3 ? '互角' : d >= -10 ? '不利' : '勝ち目はない';
+    return { label, stat: ch.check.stat };                // 統制力などの実数は、出さない（隠れた値）
+  }
+  const sum = (a, b) => { const o = Object.assign({}, a || {}); for (const k in (b || {})) o[k] = (o[k] || 0) + b[k]; return o; };
+  // ボタンの予告に出す変化：事件そのものの影響（base・baseIf）も含める。結果の画面の数字と、食い違わないように
+  function baseOf(S, ev) {
+    let fx = ev.base, rel = ev.baseRel;
+    (ev.baseIf || []).forEach((b) => { if (whenOk(S, b.when)) { fx = sum(fx, b.fx); rel = sum(rel, b.rel); } });
+    return { fx, rel };
+  }
+  function currentEvent(S) {
+    if (!S.cur) return null;
+    const ev = EV[S.cur];
+    const bs = baseOf(S, ev);
+    return {
+      id: ev.id, title: ev.title, cat: ev.cat, text: ev.text, solemn: !!ev.solemn, v: ev.v,
+      choices: ev.choices.map((ch, i) => {
+        const why = gateFail(S, ch.gate);
+        return { i, label: ch.label, ok: !why, reason: why, check: checkInfo(S, ch), fx: ev.solemn ? null : sum(bs.fx, ch.fx), rel: ev.solemn ? null : sum(bs.rel, ch.rel),
+          win: ch.win ? sum(bs.fx, ch.win.fx) : null, lose: ch.lose ? sum(bs.fx, ch.lose.fx) : null };
+      }),
+    };
+  }
+  // 年代記に残す日付。固定の事件は、その月。条件つきの事件は、起きた期の範囲（正確な日は決まらないので、月は書かない）
+  function periodShort(p) {
+    const a = P[p].start, b = P[p].end, sy = a.slice(0, 4), ey = b.slice(0, 4), sm = +a.slice(5), em = +b.slice(5);
+    return sy === ey ? sy + '年' + sm + '〜' + em + '月' : sy + '年' + sm + '月〜' + ey + '年' + em + '月';
+  }
+  const ymdOf = (S, ev) => ev.ymd || periodShort(S.p);
+  function doChoice(S, idx) {
+    if (S.phase !== 'event' || !S.cur) return false;
+    const ev = EV[S.cur];
+    const ch = ev.choices[idx];
+    if (!ch || gateFail(S, ch.gate)) return false;
+    const before = snap(S);
+    S.prev = before;
+    // 事件そのものの影響（選択に関わらず起きる）
+    addFx(S, ev.base); addRel(S, ev.baseRel);
+    (ev.baseIf || []).forEach((b) => { if (whenOk(S, b.when)) { addFx(S, b.fx); addRel(S, b.rel); } });
+    let res = ch, success = null;
+    if (ch.check) {
+      const roll = S[ch.check.stat] + R.int(-10, 10);
+      success = roll >= ch.check.dc;
+      res = success ? ch.win : ch.lose;
+    }
+    addFx(S, res.fx); addRel(S, res.rel);
+    (res.flags || ch.flags || []).forEach((f) => { S.flags[f] = 1; });
+    (res.clear || []).forEach((f) => { delete S.flags[f]; });
+    if (ev.cab) S.cab = ev.cab;
+    normalize(S);
+    S.prs = calcPressure(S);
+    const text = res.chron || ch.chron || '';
+    if (text) S.log.push({ ymd: ymdOf(S, ev), t: text, id: ev.id });
+    S.done[ev.id] = 1;
+    if (ev.cd) S.cd[ev.id] = S.p + ev.cd;
+    const after = snap(S), deltas = {}, relDeltas = {};
+    VIS.forEach((k) => { if (after[k] !== before[k]) deltas[k] = after[k] - before[k]; });
+    RELS.forEach((k) => { if (after['rel_' + k] !== before['rel_' + k]) relDeltas[k] = after['rel_' + k] - before['rel_' + k]; });
+    S.outcome = { id: ev.id, title: ev.title, choice: ch.label, success, text, solemn: !!ev.solemn,
+      deltas: ev.solemn ? {} : deltas, relDeltas: ev.solemn ? {} : relDeltas,
+      head: ch.head || ev.head, sub: ch.head ? (ch.sub || '') : ev.sub };
+    S.cur = null;
+    S.phase = 'result';
+    S.rc = R.calls();
+    return true;
+  }
+  function ack(S) {
+    if (S.phase === 'result') { S.outcome = null; advance(S); }
+    S.rc = R.calls();
+  }
+
+  /* ---- 表示用 ---- */
+  // 新聞の欄に出す見出し
+  function news(S) {
+    if (S.phase === 'policy') { const p = P[S.p]; return { head: p.head, sub: p.sub, date: p.label }; }
+    // fiction: 史実の事件ではなく、「起こりうる出来事」（創作）。新聞の欄に、その印を出す
+    if (S.phase === 'event' && S.cur) { const ev = EV[S.cur]; return { head: ev.head, sub: ev.sub, date: ev.ymd || P[S.p].label, fiction: ev.kind === 'draw' }; }
+    if (S.phase === 'result' && S.outcome) { const ev = EV[S.outcome.id]; return { head: S.outcome.head, sub: S.outcome.sub, date: ev.ymd || P[S.p].label, fiction: ev.kind === 'draw' }; }
+    return { head: '', sub: '', date: '' };
+  }
+  // 元号：昭和は1926年12月25日から。1926年1〜11月は大正15年、12月は昭和元年とする
+  function eraOf(y, m) {
+    if (y < 1926 || (y === 1926 && m < 12)) return '大正' + (y - 1911);
+    return '昭和' + (y - 1925 === 1 ? '元' : y - 1925);
+  }
+  // 日付の文の中の「1921年11月」「1922年4〜9月」を、和暦にする（例：1921年11月 → 大正10年11月）
+  function eraDate(t) { return String(t || '').replace(/(\d{4})年(\d{1,2})?/g, (all, y, m) => eraOf(+y, m ? +m : 1) + '年' + (m || '')); }
+
+  /* ---- 外部向けAPI ---- */
+  function begin(seed) {
+    R = RNG.make(seed);
+    const st = DATA_START;
+    const S = { ver: VER, seed: String(seed), p: 0, phase: 'policy', queue: [], cur: null, outcome: null, log: [], flags: {}, done: {}, cd: {},
+      cab: Object.assign({}, st.cab), rel: Object.assign({}, st.rel), coop: 0, drawnTried: false, policyLast: null, prev: null, rc: 0, result: null, prs: 0 };
+    VIS.concat(HID).forEach((k) => { S[k] = st[k]; });
+    S.prs = calcPressure(S);
+    startPeriod(S, 0);
+    S.prev = snap(S);
+    S.rc = R.calls();
+    return S;
+  }
+  // 保存データの確かめ。壊れていたら例外を投げる（呼び出し側が、開始画面に戻す）。rc が巨大だと、乱数の空回しで固まるので、先に弾く。
+  function attach(S) {
+    const ok = S && S.ver === VER && typeof S.seed === 'string' && Number.isInteger(S.rc) && S.rc >= 0 && S.rc < 1e6 &&
+      Array.isArray(S.queue) && Array.isArray(S.log) && S.flags && S.done && S.cd && S.rel && S.cab && P[S.p] &&
+      ['policy', 'event', 'result', 'ended'].includes(S.phase) && (S.phase !== 'event' || EV[S.cur]) && (S.phase !== 'result' || (S.outcome && EV[S.outcome.id])) &&
+      VIS.concat(HID).every((k) => typeof S[k] === 'number' && !isNaN(S[k])) && RELS.every((k) => typeof S.rel[k] === 'number');
+    if (!ok) throw new Error('保存データが壊れている');
+    R = RNG.make(S.seed, S.rc);
+    return S;
+  }
+  // 史実の道を歩く bot 用：史実どおりの選択肢（無ければ、最初に選べるもの）
+  function histChoice(S) {
+    const ev = currentEvent(S);
+    const h = ev.choices.find((c) => c.ok && EV[ev.id].choices[c.i].hist);
+    return (h || ev.choices.find((c) => c.ok)).i;
+  }
+
+  g.Engine = { VIS, HID, RELS, begin, attach, doPolicy, doChoice, ack, policies, currentEvent, news, eraDate, calcPressure, histChoice, snap, LAST };
+})(typeof window !== 'undefined' ? window : globalThis);
