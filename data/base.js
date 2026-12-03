@@ -21,12 +21,12 @@
       intro: '普通選挙法が成立した。次の課題は、陸軍の整理である。' },
   ];
   g.DATA_LABEL = { fin: '財政', eco: '景気', life: '生活', opn: '世論', par: '政党', aP: '陸軍', aL: '陸傾', nP: '海軍', nL: '海傾',
-    prs: '開戦圧力', res: '資源', crt: '宮中の信任', ctl: '統制力', mil: '軍事費比率' };
+    prs: '開戦圧力', res: '資源', crt: '宮中の信任', ctl: '統制力', mil: '軍事費比率', quag: '泥沼度' };
   g.DATA_REL = { us: '米', uk: '英', cn: '中', su: 'ソ' };
   // 開始値（1921年11月）。設計値。
   g.DATA_START = {
     fin: 45, eco: 40, life: 45, opn: 35, par: 60, aP: 65, aL: 0, nP: 70, nL: -10,
-    res: 70, crt: 60, ctl: 55, mil: 50,
+    res: 70, crt: 60, ctl: 55, mil: 50, quag: 0, war: 0, stam: 0, home: 0, peace: 0, resist: 0,
     rel: { us: -10, uk: 30, cn: -35, su: -30 },
     cab: { name: '臨時の内閣（原首相の暗殺直後）', type: '臨時', pm: '—' },
   };
@@ -41,5 +41,18 @@
     { id: 'hard', label: '強硬外交', desc: '世論+4 米英中との関係−3', fx: { opn: 4 }, rel: { us: -3, uk: -3, cn: -3 } },
     { id: 'social', label: '社会・労働政策', desc: '生活+4 財政−3', fx: { life: 4, fin: -3 } },
     { id: 'rest', label: '静観', desc: '大きな変化はない', fx: {} },
+  ];
+  // 区切り：ここまでで終わる（最後の期のあとに、「ここまで」の画面を出す）。区切りごとに、確認の項目も入れ替える
+  g.DATA_MILESTONE = { title: '1945年・戦争の終わり' };
+  // 史実の方向と合っているか（設計した数字の方向をなぞるもので、独立した検査ではない。仕様書14章）
+  g.DATA_CHECKS = [
+    { t: '日米開戦に至っている', f: (S) => !!S.flags.war_us },
+    { t: '日中戦争（全面戦争）が、始まっている', f: (S) => !!S.flags.china_war },
+    { t: '三国同盟を、結んでいる', f: (S) => !!S.flags.tripartite },
+    { t: '政党政治が、終わっている（大政翼賛会）', f: (S) => !!S.flags.yokusan },
+    { t: 'ポツダム宣言を受諾して、降伏している', f: (S) => !!S.flags.surrendered },
+    { t: '内閣が、鈴木貫太郎内閣である', f: (S) => S.cab.name === '鈴木貫太郎内閣' },
+    { t: '対米関係が、開始時（' + g.DATA_START.rel.us + '）より悪い', f: (S) => S.rel.us < g.DATA_START.rel.us },
+    { t: '統制力が、開始時（55）より低い', f: (S) => S.ctl < 55 },
   ];
 })(typeof window !== 'undefined' ? window : globalThis);

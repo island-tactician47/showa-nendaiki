@@ -3,11 +3,12 @@
 (function (g) {
   const KEY = 'showa_chronicle_save_v1';
   let mem = null;
-  function blank() { return { run: null }; }
+  // dex: 図鑑（結末・タグ・見た事件・選んだ分岐）。周回の強化には使わない（仕様書の方針）
+  function blank() { return { run: null, dex: { endings: {}, tags: {}, seen: {}, picks: {} } }; }
   function load() {
     try {
       const s = localStorage.getItem(KEY);
-      if (s) return Object.assign(blank(), JSON.parse(s));
+      if (s) { const d = Object.assign(blank(), JSON.parse(s)); d.dex = Object.assign(blank().dex, d.dex || {}); return d; }
     } catch (e) { /* ignore */ }
     return mem || blank();
   }

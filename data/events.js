@@ -238,7 +238,7 @@
 
     /* ===== 条件つきの事件（起こりうる出来事。期の終わりに、条件を満たすものから抽選） ===== */
     { id: 'navy_grudge', kind: D, v: '△', cat: '軍事', title: '海軍の不満', weight: 5, once: true,
-      when: { pMin: 1, pMax: 7, flags: ['ratio6'] },
+      when: { pMin: 1, pMax: 40, flags: ['ratio6'] },
       head: '海軍に不満の声　「7割が必要だった」', sub: '艦隊の整備の遅れを懸念',
       text: '海軍の内部で、軍縮条約への不満が高まっている。「7割が必要だった」という声である。艦隊の整備の遅れを懸念する将校も多い。',
       choices: [
@@ -249,7 +249,7 @@
         { label: '静観する', hist: true, fx: { nL: 4 }, chron: '政府は、海軍の不満を、静観した。' },
       ] },
     { id: 'army_grudge', kind: D, v: '△', cat: '軍事', title: '陸軍の不満', weight: 5, once: true,
-      when: { pMin: 2, pMax: 7, min: { aL: 5 } },
+      when: { pMin: 2, pMax: 40, min: { aL: 5 } },
       head: '陸軍に不満　整理と昇進の停滞', sub: '軍縮のしわ寄せ',
       text: '陸軍の内部で、軍縮に伴う人員の整理と、昇進の停滞への不満が高まっている。',
       choices: [
@@ -260,7 +260,7 @@
         { label: '静観する', hist: true, fx: { aL: 3 }, chron: '政府は、陸軍の不満を、静観した。' },
       ] },
     { id: 'labor', kind: D, v: '△', cat: '内政', title: '労働争議の広がり', weight: 4, cd: 2,
-      when: { pMin: 1, pMax: 7, max: { life: 42 } },
+      when: { pMin: 1, pMax: 40, max: { life: 42 } },
       head: '賃下げと失業　各地で争議が広がる', sub: '工場街に緊張',
       text: '賃金の低下と失業をめぐり、各地で労働争議が広がっている。',
       choices: [
@@ -269,7 +269,7 @@
         { label: '静観する', hist: true, fx: { life: -2 }, chron: '政府は、争議を、静観した。' },
       ] },
     { id: 'tenant', kind: D, v: '△', cat: '内政', title: '小作争議', weight: 3, cd: 3,
-      when: { pMin: 1, pMax: 7, max: { life: 44, eco: 42 } },
+      when: { pMin: 1, pMax: 40, max: { life: 44, eco: 42 } },
       head: '米価の下落と取り立て　小作農が反発', sub: '農村に不穏な空気',
       text: '米価の下落と、地主の取り立てに、各地の小作農が反発している。',
       choices: [
@@ -278,7 +278,7 @@
         { label: '静観する', hist: true, fx: { life: -2 }, chron: '政府は、小作争議を、静観した。' },
       ] },
     { id: 'bank_fear', kind: D, v: '△', cat: '内政', title: '銀行への不安', weight: 5, once: true,
-      when: { pMin: 4, pMax: 7, flags: ['bills_deferred'] },
+      when: { pMin: 4, pMax: 10, flags: ['bills_deferred'] },
       head: '震災手形を抱える銀行に　不安の噂', sub: '預金を引き出す動きも',
       text: '震災手形を抱える銀行の経営に、不安の噂が流れている。預金を引き出す動きも出始めた。',
       choices: [
@@ -287,7 +287,7 @@
         { label: '静観する', hist: true, fx: { eco: -2 }, chron: '政府は、銀行への不安を、静観した。' },
       ] },
     { id: 'warlord', kind: D, v: '△', cat: '外交', title: '中国の軍閥抗争', weight: 4, cd: 3,
-      when: { pMin: 2, pMax: 7 },
+      when: { pMin: 2, pMax: 40 },
       head: '中国で軍閥の戦い　邦人の保護が課題に', sub: '権益の確保も',
       text: '中国では、軍閥どうしの戦いが広がっている。邦人の保護と、権益の確保が、問題になっている。',
       choices: [
@@ -296,7 +296,7 @@
         { label: '調停を働きかける', fx: { fin: -1 }, rel: { cn: 1, us: 1 }, chron: '政府は、中国の内戦の調停を働きかけた。' },
       ] },
     { id: 'xeno', kind: D, v: '△', cat: '世論', title: '排外的な言論', weight: 4, cd: 3,
-      when: { pMin: 5, pMax: 7, min: { opn: 50 } },
+      when: { pMin: 5, pMax: 40, min: { opn: 50 } },
       head: '排外的な言論が広がる　集会に大勢', sub: '新聞も論調を強める',
       text: '排外的な言論が、新聞や集会で広がっている。',
       choices: [
@@ -305,7 +305,7 @@
         { label: '静観する', fx: { opn: 1 }, chron: '政府は、排外的な言論を、静観した。' },
       ] },
     { id: 'coop_critique', kind: D, v: '△', cat: '世論', title: '「軟弱外交」の批判', weight: 4, cd: 3,
-      when: { pMin: 2, pMax: 7, min: { coop: 2 } },
+      when: { pMin: 2, pMax: 40, min: { coop: 2 } },
       head: '「軟弱外交」の批判が強まる', sub: '協調路線に疑問の声',
       text: '協調外交に対して、「軟弱外交」という批判が、強まっている。',
       choices: [

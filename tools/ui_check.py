@@ -8,13 +8,14 @@ import os, sys, json, re, subprocess, tempfile, urllib.parse, html as H
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODE = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ('shots', 'small') else 'check'
+WANT_JS = ('const WANT = ' + json.dumps(sys.argv[3].split(',')) + ';') if len(sys.argv) > 3 else ''
 EDGE = next(c for c in ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
                         'C:/Program Files/Microsoft/Edge/Application/msedge.exe'] if os.path.exists(c))
 
 def url(rel):
     return 'file:///' + urllib.parse.quote(os.path.join(ROOT, rel).replace('\\', '/'), safe='/:')
 
-scripts = ['core/rng.js', 'core/save.js', 'data/base.js', 'data/events.js', 'story/engine.js']
+scripts = ['core/rng.js', 'core/save.js', 'data/base.js', 'data/events.js', 'data/periods_b.js', 'data/events_b.js', 'data/periods_c.js', 'data/events_c.js', 'data/periods_d.js', 'data/events_d.js', 'data/periods_e.js', 'data/events_e.js', 'data/periods_alt.js', 'data/endings.js', 'story/engine.js']
 PLAY = url('game/play.html')
 
 COMMON = r"""
@@ -31,18 +32,18 @@ function collect() {
       const S = Engine.begin('ui' + seed);
       const br = RNG.make('b' + seed + bot);
       let guard = 0;
-      while (S.phase !== 'ended' && guard++ < 300) {
+      while (S.phase !== 'ended' && guard++ < 900) {
         if (S.phase === 'policy') {
-          keep(S, 'policy@' + S.p, 2);
+          keep(S, 'policy@' + S.p, 1);
           const ok = Engine.policies(S).filter(p => p.ok);
           Engine.doPolicy(S, br.pick(ok).id);
         } else if (S.phase === 'event') {
           const ev = Engine.currentEvent(S);
-          keep(S, 'event@' + ev.id, 2);
+          keep(S, 'event@' + ev.id, 1);
           const oks = ev.choices.filter(c => c.ok);
           const i = bot === 'hist' ? Engine.histChoice(S) : br.pick(oks).i;
           Engine.doChoice(S, i);
-          keep(S, 'result@' + ev.id, 2);
+          keep(S, 'result@' + ev.id, 1);
         } else Engine.ack(S);
       }
     }
@@ -107,7 +108,7 @@ async function one(W, H, st, tag) {
   put(st.S); await loadFrame(FR, %(PLAY)s);
   const m = measure(FR, tag + '@' + W + 'x' + H, {game: true});
   const d = FR.contentDocument;
-  if (/@rumors$/.test(st.key)) {
+  if (/@(rumors|nanjing|tokyo_raid|okinawa|hiroshima|soviet_entry|nagasaki)$/.test(st.key)) {
     const t = d.getElementById('app').textContent;
     if (/成功|失敗|大きな変化はなかった/.test(t)) m.bad.push('solemn の画面に、成否または「大きな変化はなかった」が出る');
     if (d.querySelector('.info .dl')) m.bad.push('solemn の結果に、能力値の変化の欄がある');
@@ -154,11 +155,11 @@ async function go() {
       if (m.bad.length) results.push(m);
     }
     // 終了画面：最後の事件の結果の画面から進めて、終わりの画面まで
-    const last = states.filter(s => /^result@ugaki/.test(s.key))[0];
+    const last = states.filter(s => s.S.p === Engine.LAST && /^result@/.test(s.key)).slice(-1)[0];
     put(last.S); await loadFrame(FR, %(PLAY)s); cases++;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 80; k++) {
       const dd = FR.contentDocument;
-      if (/試作はここまで/.test(dd.getElementById('app').textContent)) break;
+      if (/結末：/.test(dd.getElementById('app').textContent)) break;
       const btn = dd.getElementById('next') || dd.querySelector('.acts button:not([disabled])') || dd.querySelector('.acts button');
       if (!btn) break;
       btn.click(); await new Promise(r => setTimeout(r, 50));
@@ -166,8 +167,9 @@ async function go() {
     {
       const d = FR.contentDocument, t = d.getElementById('app').textContent;
       m = measure(FR, 'end@' + W + 'x' + H, {});
-      if (!/試作はここまで/.test(t)) m.bad.push('終わりの画面が出ない');
-      if (!/史実の方向と合っているか/.test(t)) m.bad.push('史実の方向の検査が出ない');
+      if (!/結末：/.test(t)) m.bad.push('終わりの画面が出ない');
+      if (/史実の方向と合っているか|（隠）|統制力|開戦圧力|泥沼度/.test(t)) m.bad.push('終わりの画面に、?debug なしで、隠れた値・採点の欄が出る');
+      if (!/結末：/.test(t) || !/年代記/.test(t)) m.bad.push('終わりの画面に、結末か年代記が無い');
       if (m.bad.length) results.push(m);
     }
   }
@@ -178,7 +180,7 @@ async function go() {
 SHOTS = r"""
 async function go() {
   const states = collect();
-  const want = ['policy@0', 'event@wash_ratio', 'result@wash_ratio', 'event@quake', 'result@rumors', 'event@yamamoto_cab', 'policy@6', 'event@bank_fear'];
+  const want = (typeof WANT !== 'undefined' ? WANT : ['policy@0', 'event@wash_ratio', 'result@wash_ratio', 'event@quake', 'result@rumors', 'event@yamamoto_cab', 'policy@6', 'event@bank_fear']);
   const wrap = document.getElementById('wrap'); wrap.innerHTML = '';
   let n = 0;
   for (const k of want) {
@@ -205,7 +207,7 @@ async function go() {
 """
 
 page = '<!doctype html><meta charset="utf-8"><body style="margin:0;background:#111"><div id="wrap"><iframe id="f" style="width:390px;height:844px;border:0"></iframe></div>' + \
-       ''.join('<script src="%s"></script>' % url(s) for s in scripts) + '<script>' + COMMON + CHECK + \
+       ''.join('<script src="%s"></script>' % url(s) for s in scripts) + '<script>' + WANT_JS + COMMON + CHECK + \
        (run_check if MODE == 'check' else SMALL if MODE == 'small' else SHOTS).replace('%(PLAY)s', json.dumps(PLAY)) + \
        r"""
 go().then(r => { document.title = 'done'; const p = document.createElement('pre'); p.id = 'o'; p.textContent = JSON.stringify(r); document.body.appendChild(p); }).catch(e => { const p = document.createElement('pre'); p.id = 'o'; p.textContent = JSON.stringify({err: String(e && e.stack || e)}); document.body.appendChild(p); });

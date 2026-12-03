@@ -3,14 +3,14 @@
  * 進み具合はすべて S（保存データ）に入れる。乱数は seed と呼び出し回数（rc）から復元する。 */
 (function (g) {
   const VIS = ['fin', 'eco', 'life', 'opn', 'par', 'aP', 'aL', 'nP', 'nL'];       // 画面に出す指標
-  const HID = ['res', 'crt', 'ctl', 'mil'];                                          // 画面に出さない値（prs は計算で出す）
+  const HID = ['res', 'crt', 'ctl', 'mil', 'quag', 'war', 'stam', 'home', 'peace', 'resist'];     // 画面に出さない値。戦時の値（war〜resist）は、戦時だけ、別の欄に出す                                          // 画面に出さない値（prs は計算で出す）
   const LEAN = { aL: 1, nL: 1 };                                                     // −100〜100。ほかは 0〜100
   const RELS = ['us', 'uk', 'cn', 'su'];
   const P = DATA_PERIODS;
   const EV = {};
   DATA_EVENTS.forEach((e) => { EV[e.id] = e; });
   const LAST = P.length - 1;
-  const VER = 1;                                              // 保存データの版。形が変わったら上げる（古い保存は、開始画面に戻る）
+  const VER = 4;                                              // 保存データの版。形が変わったら上げる（古い保存は、開始画面に戻る）
   let R = null;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -27,7 +27,7 @@
    * 設計値：開始時にちょうど10になるよう、基準を引いている。重みは、実装のあとの検査で調整する（仕様書3章）。 */
   function calcPressure(S) {
     const lean = ((S.aL + S.nL) / 2 + 100) / 2;
-    const raw = 0.30 * lean + 0.25 * (100 - S.rel.us) / 2 + 0.20 * (100 - S.rel.cn) / 2 + 0.15 * S.opn + 0.10 * (100 - S.res);
+    const raw = 0.30 * lean + 0.25 * (100 - S.rel.us) / 2 + 0.20 * (100 - S.rel.cn) / 2 + 0.15 * S.opn + 0.10 * (100 - S.res) + 0.15 * S.quag;
     return Math.max(0, Math.round(raw - 40));
   }
 
@@ -83,27 +83,57 @@
     }
   }
   function endPeriod(S) {
-    S.life = S.life + Math.round((S.eco - 50) / 20);          // 景気が暮らしに響く（設計値）
-    if (S.life < 35) S.par -= 1;                              // 暮らしが苦しいと、政党への不信が積もる（設計値）
+    // 毎期の自然な動き（設計値。仕様書17章）。値が上限・下限に張りつかないようにするための、平均への戻りを含む
+    S.life = S.life + Math.round((S.eco - 50) / 20);          // 景気が暮らしに響く
+    if (S.life < 35) S.par -= 1;                              // 暮らしが苦しいと、政党への不信が積もる
+    S.fin += Math.round((S.eco - 40) / 8) - Math.round((S.mil - 40) / 15);   // 景気が財政を支え、軍事費の比率が、財政にのしかかる
+    S.eco += Math.round((50 - S.eco) / 25);                   // 景気は、ゆっくり平均へ戻る
+    if (S.flags.china_war) S.quag += 4;                       // 日中戦争が続くと、戦いは、泥沼になっていく（泥沼度。画面には出さない）
+    if (S.flags.war_us) {                                     // 戦時の、毎期の消耗（設計値。仕様書19章）
+      S.war -= 3 + (S.stam < 30 ? 2 : 0);                    // 戦局は、少しずつ悪化し、継戦力が尽きると、さらに悪化する
+      S.stam -= 4;
+      S.resist -= Math.round(S.home / 30);                   // 本土の被害が重なると、降伏への抵抗は、弱まる
+    }
+    S.opn -= Math.round((S.opn - 35) / 10);                   // 世論の熱は、冷めていく
+    S.aL -= Math.round(S.aL / 12); S.nL -= Math.round(S.nL / 12);      // 軍の傾きも、放っておけば、少しずつ戻る
     normalize(S);
     S.prs = calcPressure(S);
     if (S.p === 0) S.snap0 = { us: S.rel.us };                // ワシントン会議の直後の対米関係（終了時の検査で、あとの低下を測る）
     if (S.p >= LAST) return finish(S);
     startPeriod(S, S.p + 1);
   }
+  /* ---- 結末の判定（全員が1945年まで進み、そこで判定する。仕様書2章） ---- */
+  function judge(S) {
+    const f = S.flags;
+    let id;
+    if (f.war_us) id = f.early_peace ? 'E03' : (f.honto_kessen || !f.accepted) ? 'E02' : 'E01';
+    else if (f.north_attack) id = 'E09';
+    else if (f.china_war) id = f.china_settled ? 'E05' : 'E04';
+    else if (f.manchu_war) id = 'E06';
+    else id = 'E07';
+    const e = DATA_ENDINGS.find((x) => x.id === id);
+    // タグ：体制と、記録（被害を、評価や得点にはしない。起きたことを、事実として記す）
+    const tags = [];
+    tags.push(f.party_keep ? '政党政治：新体制のなかに存続' : f.yokusan ? '政党政治：解散（翼賛体制）' : '政党政治：存続');
+    if (f.war_us) {
+      const h = S.home;
+      tags.push('本土が受けた被害：' + (h < 15 ? '小さい' : h < 45 ? '中程度' : h < 75 ? '大きい' : '極めて大きい'));
+      if (f.add_conditions) tags.push('降伏：追加の条件を求めたため、決定が遅れた');
+      if (f.potsdam_ignore) tags.push('ポツダム宣言：当初は、重く受け止めなかった');
+      if (f.peace_soviet || f.peace_swiss || f.peace_cq || f.peace_seek) tags.push('終戦の模索：水面下の接触があった');
+    }
+    if (f.rumor_probe) tags.push('震災直後の流言：徹底した責任の追及を命じた');
+    if (f.rumor_limited) tags.push('震災直後の流言：責任の追及は、限られた範囲にとどまった');
+    if (f.nanjing_probe) tags.push('南京事件：徹底した事実の究明を求めた');
+    if (f.nanjing_internal) tags.push('南京事件：調査は、軍の内部にとどまった');
+    if (f.hiroshima_relief && f.nagasaki_relief) tags.push('原子爆弾の被害：救護と調査に、全力をあげた');
+    if (f.civilians_first) tags.push('ソ連参戦：民間人の保護と引き揚げを優先した');
+    return { id, name: e.name, desc: e.desc, tags };
+  }
   function finish(S) {
-    const st = DATA_START;
-    const us0 = S.snap0 ? S.snap0.us : st.rel.us;
-    const checks = [
-      { t: '加藤高明内閣（護憲三派）が成立している', ok: S.cab.name === '加藤高明内閣' },
-      { t: '政党の力が、開始時（' + st.par + '）より高い', ok: S.par > st.par },
-      { t: '米との関係が、ワシントン会議の直後（' + Math.round(us0) + '）より悪い（移民法などのあと）', ok: S.rel.us < us0 },
-      { t: 'ソ連との関係が、開始時（' + st.rel.su + '）より良い（日ソ基本条約のあと）', ok: S.rel.su > st.rel.su },
-      { t: '軍事費の比率が、開始時（' + st.mil + '%）より低い', ok: S.mil < st.mil },
-      { t: '海軍の傾きが、開始時（' + st.nL + '）より強硬', ok: S.nL > st.nL },
-    ];
+    const checks = DATA_CHECKS.map((c) => ({ t: c.t, ok: !!c.f(S) }));      // 史実の方向と合っているかの確認（data/base.js）
     S.phase = 'ended';
-    S.result = { checks, endLabel: P[LAST].label };
+    S.result = { checks, endLabel: P[LAST].label, title: DATA_MILESTONE.title, ending: judge(S) };
   }
 
   /* ---- 方針 ---- */
@@ -166,7 +196,7 @@
     const before = snap(S);
     S.prev = before;
     // 事件そのものの影響（選択に関わらず起きる）
-    addFx(S, ev.base); addRel(S, ev.baseRel);
+    addFx(S, ev.base); addRel(S, ev.baseRel); addFx(S, ev.war);      // war: 被害に関わる事件でも、戦時の値だけは、別に足す（画面の変化には、出さない）
     (ev.baseIf || []).forEach((b) => { if (whenOk(S, b.when)) { addFx(S, b.fx); addRel(S, b.rel); } });
     let res = ch, success = null;
     if (ch.check) {
@@ -174,7 +204,7 @@
       success = roll >= ch.check.dc;
       res = success ? ch.win : ch.lose;
     }
-    addFx(S, res.fx); addRel(S, res.rel);
+    addFx(S, res.fx); addFx(S, res.war); addRel(S, res.rel);
     (res.flags || ch.flags || []).forEach((f) => { S.flags[f] = 1; });
     (res.clear || []).forEach((f) => { delete S.flags[f]; });
     if (ev.cab) S.cab = ev.cab;
@@ -183,6 +213,7 @@
     const text = res.chron || ch.chron || '';
     if (text) S.log.push({ ymd: ymdOf(S, ev), t: text, id: ev.id });
     S.done[ev.id] = 1;
+    S.picks[ev.id] = idx;                                // 図鑑に記録する、選んだ分岐
     if (ev.cd) S.cd[ev.id] = S.p + ev.cd;
     const after = snap(S), deltas = {}, relDeltas = {};
     VIS.forEach((k) => { if (after[k] !== before[k]) deltas[k] = after[k] - before[k]; });
@@ -201,12 +232,17 @@
   }
 
   /* ---- 表示用 ---- */
+  // 期の見出し・導入文。起きていない出来事を書かないように、条件に合う別の版（data/periods_alt.js）があれば、そちらを使う
+  function periodText(S) {
+    const p = P[S.p], a = (p.alt || []).find((x) => whenOk(S, x.when));
+    return { head: a ? a.head : p.head, sub: a ? a.sub : p.sub, intro: a ? a.intro : p.intro };
+  }
   // 新聞の欄に出す見出し
   function news(S) {
-    if (S.phase === 'policy') { const p = P[S.p]; return { head: p.head, sub: p.sub, date: p.label }; }
+    if (S.phase === 'policy') { const p = periodText(S); return { head: p.head, sub: p.sub, date: P[S.p].label }; }
     // fiction: 史実の事件ではなく、「起こりうる出来事」（創作）。新聞の欄に、その印を出す
-    if (S.phase === 'event' && S.cur) { const ev = EV[S.cur]; return { head: ev.head, sub: ev.sub, date: ev.ymd || P[S.p].label, fiction: ev.kind === 'draw' }; }
-    if (S.phase === 'result' && S.outcome) { const ev = EV[S.outcome.id]; return { head: S.outcome.head, sub: S.outcome.sub, date: ev.ymd || P[S.p].label, fiction: ev.kind === 'draw' }; }
+    if (S.phase === 'event' && S.cur) { const ev = EV[S.cur]; return { head: ev.head, sub: ev.sub, date: ev.ymd || P[S.p].label, fiction: ev.kind === 'draw' || !!ev.alt }; }
+    if (S.phase === 'result' && S.outcome) { const ev = EV[S.outcome.id]; return { head: S.outcome.head, sub: S.outcome.sub, date: ev.ymd || P[S.p].label, fiction: ev.kind === 'draw' || !!ev.alt }; }
     return { head: '', sub: '', date: '' };
   }
   // 元号：昭和は1926年12月25日から。1926年1〜11月は大正15年、12月は昭和元年とする
@@ -222,7 +258,7 @@
     R = RNG.make(seed);
     const st = DATA_START;
     const S = { ver: VER, seed: String(seed), p: 0, phase: 'policy', queue: [], cur: null, outcome: null, log: [], flags: {}, done: {}, cd: {},
-      cab: Object.assign({}, st.cab), rel: Object.assign({}, st.rel), coop: 0, drawnTried: false, policyLast: null, prev: null, rc: 0, result: null, prs: 0 };
+      cab: Object.assign({}, st.cab), rel: Object.assign({}, st.rel), coop: 0, picks: {}, drawnTried: false, policyLast: null, prev: null, rc: 0, result: null, prs: 0 };
     VIS.concat(HID).forEach((k) => { S[k] = st[k]; });
     S.prs = calcPressure(S);
     startPeriod(S, 0);
@@ -233,7 +269,7 @@
   // 保存データの確かめ。壊れていたら例外を投げる（呼び出し側が、開始画面に戻す）。rc が巨大だと、乱数の空回しで固まるので、先に弾く。
   function attach(S) {
     const ok = S && S.ver === VER && typeof S.seed === 'string' && Number.isInteger(S.rc) && S.rc >= 0 && S.rc < 1e6 &&
-      Array.isArray(S.queue) && Array.isArray(S.log) && S.flags && S.done && S.cd && S.rel && S.cab && P[S.p] &&
+      Array.isArray(S.queue) && Array.isArray(S.log) && S.flags && S.done && S.cd && S.rel && S.cab && S.picks && S.prev && Number.isInteger(S.p) && typeof S.coop === 'number' && P[S.p] &&
       ['policy', 'event', 'result', 'ended'].includes(S.phase) && (S.phase !== 'event' || EV[S.cur]) && (S.phase !== 'result' || (S.outcome && EV[S.outcome.id])) &&
       VIS.concat(HID).every((k) => typeof S[k] === 'number' && !isNaN(S[k])) && RELS.every((k) => typeof S.rel[k] === 'number');
     if (!ok) throw new Error('保存データが壊れている');
@@ -247,5 +283,12 @@
     return (h || ev.choices.find((c) => c.ok)).i;
   }
 
-  g.Engine = { VIS, HID, RELS, begin, attach, doPolicy, doChoice, ack, policies, currentEvent, news, eraDate, calcPressure, histChoice, snap, LAST };
+  // 経験からの予感：この期に起きる固定の事件のうち、以前に見たことのあるもの（図鑑に記録された事件）の題名。能力値には、効かない。
+  function omens(S, seen) {
+    if (!seen) return [];
+    // 能力値（開戦圧力など）で起きるかが決まる事件と、被害に関わる事件は、予感に載せない（隠れた値を漏らさないため、被害を予告しないため）
+    const statWhen = (w) => !!w && (Object.keys(w.min || {}).length || Object.keys(w.max || {}).length);
+    return DATA_EVENTS.filter((e) => e.kind === 'fixed' && e.p === S.p && !e.alt && !e.solemn && !statWhen(e.when) && seen[e.id] && whenOk(S, e.when)).map((e) => e.title);
+  }
+  g.Engine = { periodText, omens, judge, VIS, HID, RELS, begin, attach, doPolicy, doChoice, ack, policies, currentEvent, news, eraDate, calcPressure, histChoice, snap, LAST };
 })(typeof window !== 'undefined' ? window : globalThis);

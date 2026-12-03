@@ -21,13 +21,30 @@
   }
 
   function persist() { Save.update((d) => { d.run = S && S.phase !== 'ended' ? S : null; }); }
+  // 結末を図鑑に記録する（1試合に1回）。結末・タグ・見た事件・選んだ分岐。周回の強化には、使わない
+  function commitEnd() {
+    if (!S || S.committed) return false;
+    S.committed = true;
+    let fresh = false;
+    Save.update((d) => {
+      const e = S.result.ending, x = d.dex;
+      if (!x.endings[e.id]) fresh = true;
+      x.endings[e.id] = { n: ((x.endings[e.id] || {}).n || 0) + 1, seed: (x.endings[e.id] || {}).seed || S.seed };
+      S.result.ending.tags.forEach((t) => { x.tags[t] = (x.tags[t] || 0) + 1; });
+      S.log.forEach((l) => { if (l.id) x.seen[l.id] = 1; });
+      Object.keys(S.picks || {}).forEach((id) => { x.picks[id + '#' + S.picks[id]] = 1; });
+      d.run = null;
+    });
+    D = Save.get();
+    return fresh;
+  }
 
   /* ---- ヘッダー ---- */
   function header() {
     const live = S && S.phase !== 'ended';
     if (!S) { $('hTitle').textContent = '昭和年代記'; $('hSub').textContent = ''; $('hBtns').innerHTML = ''; return; }
     $('hTitle').textContent = S.cab.name;
-    $('hSub').textContent = S.phase === 'ended' ? '試作の終わり' : ((S.p + 1) + '/' + (Engine.LAST + 1) + '期');
+    $('hSub').textContent = S.phase === 'ended' ? '結末' : ((S.p + 1) + '/' + (Engine.LAST + 1) + '期');
     $('hBtns').innerHTML = live ? '<button class="hbtn" id="bLog">年代記</button><button class="hbtn" id="bGive">放棄</button>' : '';
     if (live) {
       $('bLog').onclick = showLog;
@@ -56,7 +73,7 @@
   // 新聞の見出し。時代の言葉づかいで、いまの出来事を伝える（国の絵の代わり）
   function newsHTML() {
     const n = Engine.news(S);
-    const date = Engine.eraDate(n.date) + (S.phase === 'policy' ? '〜' : '');
+    const date = Engine.eraDate(n.date);
     return '<div class="news"><div class="np"><span class="paper">朝夕新報</span>' + (n.fiction ? '<span class="fic">起こりうる出来事（創作）</span>' : '') + '<span class="nd">' + esc(date) + '</span></div>' +
       '<div class="nh">' + esc(n.head) + '</div>' + (n.sub ? '<div class="ns">' + esc(n.sub) + '</div>' : '') + '</div>';
   }
@@ -74,6 +91,12 @@
     if (!rows.length) return '';
     return '<div class="lastlog">' + rows.map((l) => '<p>' + esc(l.t) + '</p>').join('') + '</div>';
   }
+  // 戦時の値（日米開戦のあとだけ出す）。数字の変化は出さず、ゲージだけ。本土の被害は、起きたことを記録するもの
+  function warHTML() {
+    if (!S.flags.war_us) return '';
+    const g = (k, n) => '<div class="wv"><span>' + n + '</span><div class="bar2"><i style="width:' + Math.round(S[k]) + '%"></i></div></div>';
+    return '<div class="wars">' + g('war', '戦局') + g('stam', '継戦力') + g('home', '本土の被害') + g('peace', '和平の下地') + g('resist', '降伏への抵抗') + '</div>';
+  }
   function cabHTML() { return '<div class="cab">内閣：<b>' + esc(S.cab.name) + '</b>　' + esc(S.cab.type || '') + '</div>'; }
   function dbgHTML() {
     if (!DEBUG) return '';
@@ -82,15 +105,16 @@
   // 文字の欄。上から：主な文 → 内閣 → 直近の年代記 → （debug のとき）隠れた値。縦が足りないときは下から隠れる
   function gameFrame(main, acts) {
     app.innerHTML = '<div class="game">' + chips() + newsHTML() +
-      '<div class="info">' + main + cabHTML() + logHTML(8, S.phase === 'result') + dbgHTML() + '</div>' + relsHTML() + '<div class="acts">' + acts + '</div></div>';
+      '<div class="info">' + main + warHTML() + cabHTML() + logHTML(8, S.phase === 'result') + dbgHTML() + '</div>' + relsHTML() + '<div class="acts">' + acts + '</div></div>';
   }
 
   /* ---- 画面 ---- */
   function viewStart() {
     const resume = S && S.phase !== 'ended';
     app.innerHTML = '<div class="pscroll">' +
-      '<h1>昭和年代記（試作）</h1>' +
-      '<p class="muted">1921年11月、ワシントン会議のころから。半年を1期として、1925年9月までの8期を遊べます。</p>' +
+      '<h1>昭和年代記</h1>' +
+      '<p class="muted">1921年11月、ワシントン会議のころから。半年を1期として、1945年9月までを遊びます。結末は、図鑑に記録されます。</p>' +
+      '<p class="muted"><a href="dex.html">結末の図鑑を見る</a></p>' +
       (resume ? '<button class="btn main" id="resume">続きから（' + (S.p + 1) + '期）</button>' : '') +
       '<div class="card"><div class="muted">シード（空欄でランダム。同じシードなら、条件つきの事件の出方が同じ）</div>' +
       '<input type="text" id="seed" placeholder="例: ABC123" value="' + esc(seedText) + '" maxlength="20"></div>' +
@@ -106,10 +130,12 @@
   }
 
   function viewPolicy() {
-    const p = DATA_PERIODS[S.p];
+    const p = Object.assign({}, DATA_PERIODS[S.p], Engine.periodText(S));
     const acts = Engine.policies(S).map((x) => '<button class="btn" data-id="' + x.id + '"' + (x.ok ? '' : ' disabled') + '>' + esc(x.label) +
       (x.ok ? '<small>' + esc(x.desc) + '</small>' : '<span class="why">' + esc(x.reason) + '</span>') + '</button>').join('');
-    gameFrame('<div class="msg"><b>' + esc(p.label) + '</b>　<span class="m">方針を選ぶ</span><div class="body">' + esc(p.intro) + '</div></div>', acts);
+    const om = Engine.omens(S, D.dex && D.dex.seen);
+    gameFrame('<div class="msg"><b>' + esc(p.label) + '</b>　<span class="m">方針を選ぶ</span><div class="body">' + esc(p.intro) + '</div>' +
+      (om.length ? '<div class="m sm">経験からの予感：' + esc(om.join('、')) + '</div>' : '') + '</div>', acts);
     app.querySelectorAll('button[data-id]').forEach((b) => { b.onclick = () => { Engine.doPolicy(S, b.dataset.id); persist(); render(); }; });
   }
 
@@ -150,15 +176,20 @@
   }
 
   function viewEnd() {
-    const r = S.result, st = DATA_START;
+    const fresh = commitEnd();
+    const r = S.result, st = DATA_START, en = r.ending;
     const row = (n, a, b) => '<tr><td>' + n + '</td><td>' + a + '</td><td>' + b + '</td></tr>';
     const rows = SHOW.map((k) => row(L[k], st[k], Math.round(S[k])))
       .concat(Engine.RELS.map((k) => row('対' + DATA_REL[k] + '関係', st.rel[k], Math.round(S.rel[k]))))
       .concat([row('（隠）統制力', st.ctl, Math.round(S.ctl)), row('（隠）宮中の信任', st.crt, Math.round(S.crt)), row('（隠）軍事費の比率', st.mil + '%', Math.round(S.mil) + '%'), row('（隠）開戦圧力', 10, S.prs)]);
     app.innerHTML = '<div class="pscroll">' +
-      '<h1>試作はここまで</h1><p class="muted">' + esc(r.endLabel) + '。1926年以降と、結末の判定・図鑑は、まだありません。</p>' +
-      '<h2>史実の方向と合っているか</h2><div class="card">' + r.checks.map((c) => '<div><b class="' + (c.ok ? 'ok' : 'ng') + '">' + (c.ok ? '合っている' : '外れている') + '</b>　' + esc(c.t) + '</div>').join('') + '</div>' +
-      '<h2>能力値（開始 → 終了）</h2><div class="card"><table class="cmp"><tr><th></th><th>開始</th><th>終了</th></tr>' + rows.join('') + '</table></div>' +
+      '<h1>' + esc(r.title) + '</h1>' +
+      '<div class="card"><h2 style="margin:0">結末：' + esc(en.name) + (fresh ? '　<span class="up">（図鑑に、新しく記録）</span>' : '') + '</h2><div>' + esc(en.desc) + '</div>' +
+      '<div class="muted" style="margin-top:6px">' + en.tags.map((t) => '・' + esc(t)).join('<br>') + '</div></div>' +
+      '<p class="muted"><a href="dex.html">結末の図鑑を見る</a></p>' +
+      // 史実の方向の確認と、能力値（隠れた値を含む）は、?debug のときだけ出す（隠れた値を漏らさない。被害を採点しない）
+      (DEBUG ? '<h2>史実の方向と合っているか（開発用）</h2><div class="card">' + r.checks.map((c) => '<div><b class="' + (c.ok ? 'ok' : 'ng') + '">' + (c.ok ? '合っている' : '外れている') + '</b>　' + esc(c.t) + '</div>').join('') + '</div>' +
+        '<h2>能力値（開始 → 終了。開発用）</h2><div class="card"><table class="cmp"><tr><th></th><th>開始</th><th>終了</th></tr>' + rows.join('') + '</table></div>' : '') +
       '<h2>年代記</h2><div class="card"><pre class="chron">' + esc(S.log.map((l) => Engine.eraDate(l.ymd) + '　' + l.t).join('\n')) + '</pre></div>' +
       '<button class="btn main" id="again">もう一度、最初から</button></div>';
     $('again').onclick = () => { S = null; persist(); render(); };
