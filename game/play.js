@@ -63,8 +63,8 @@
   const leanWord = (v) => (v <= -50 ? '強く穏健' : v <= -15 ? '穏健寄り' : v < 15 ? '中立' : v < 50 ? '強硬寄り' : '強硬');
   function helpText(k) {
     const o = { fin: ['財政', '国の財布の余裕。0 になると、毎期、生活と政党への信頼が下がる。積極財政・社会政策・大きな選択は、財政がないと選べない。緊縮財政で立て直せる。'],
-      eco: ['景気', '経済の調子。低いと、暮らしと財政に響く。5 以下で、毎期、財政と暮らしが傷つく。'],
-      life: ['生活', '国民の暮らし。低いと、政党への信頼が下がる。5 以下で、毎期、政党への信頼が下がり、消費が冷え込む。'],
+      eco: ['景気', '経済の調子。低いと、暮らしと財政に響く。5 以下で、毎期、財政と暮らしが傷つく。60 以上だと、毎期、財政が潤い、政党への信頼が高まる。日中戦争のあいだ（〜1943年）は、軍需で押し上げられる。'],
+      life: ['生活', '国民の暮らし。低いと、政党への信頼が下がる（5 以下で、毎期）。60 以上だと、軍や右翼の不満が積もりにくく、政府は軍を抑えやすく、軍が強硬になりにくい。戦時は、統制と物資不足で、下がる。'],
       opn: ['世論の熱', '国民の、外へ向かう熱。高いと、強硬な選択が支持される。90 以上で、政府は、世論に引きずられ、軍を抑えにくくなる。'],
       par: ['政党の力', '議会と政党の基盤。低いと、軍に対抗しにくくなる（統制力に響く）。'] };
     if (k === 'aP' || k === 'nP') {
@@ -159,7 +159,7 @@
     const om = Engine.omens(S, D.dex && D.dex.seen);
     gameFrame('<div class="msg"><b>' + esc(p.label) + '</b>　<span class="m">方針を選ぶ</span><div class="body">' + esc(p.intro) + '</div>' +
       (om.length ? '<div class="m sm">経験からの予感：' + esc(om.join('、')) + '</div>' : '') +
-      Engine.limitMsgs(S).slice(0, 2).map((t) => '<div class="warn sm">' + esc(t) + '</div>').join('') + '</div>', acts);
+      Engine.limitMsgs(S).slice(0, 2).map((m) => '<div class="' + (m.good ? 'good' : 'warn') + ' sm">' + esc(m.t) + '</div>').join('') + '</div>', acts);
     app.querySelectorAll('button[data-id]').forEach((b) => { b.onclick = () => { Engine.doPolicy(S, b.dataset.id); persist(); render(); }; });
   }
 

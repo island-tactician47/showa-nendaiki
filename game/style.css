@@ -112,3 +112,5 @@ button{touch-action:manipulation}
 .info .warn{font-size:12px;margin-top:3px;color:var(--warn)}
 
 .chip[data-k]{cursor:pointer}
+
+.info .good{font-size:12px;margin-top:3px;color:var(--good)}

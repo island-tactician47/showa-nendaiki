@@ -10,7 +10,7 @@
   const EV = {};
   DATA_EVENTS.forEach((e) => { EV[e.id] = e; });
   const LAST = P.length - 1;
-  const VER = 7;                                              // 保存データの版。形が変わったら上げる（古い保存は、開始画面に戻る）
+  const VER = 8;                                              // 保存データの版。形が変わったら上げる（古い保存は、開始画面に戻る）
   let R = null;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -97,22 +97,32 @@
   /* 値が限界に達したときの代償（毎期の終わりに。設計値。仕様書23章）。史実の道の、事件の起き方を変えないよう、開戦圧力に効く値（軍の傾き）への影響は、最小限にしている */
   const LIMITS = [
     { w: (S) => S.eco <= 5, fx: { fin: -2, life: -2 }, msg: '景気が底をついている：毎期、財政と暮らしが傷つく。' },
-    { w: (S) => S.life <= 5, fx: { par: -2, eco: -1 }, msg: '暮らしが限界に達している：毎期、政党への信頼が下がり、消費が冷え込む。' },
+    { w: (S) => S.life <= 5, fx: { par: -2 }, msg: '暮らしが限界に達している：毎期、政党への信頼が下がる。' },
     { w: (S) => S.par <= 5, fx: { ctl: -1, crt: -1 }, msg: '' },
     { w: (S) => S.opn >= 90, fx: { ctl: -2 }, msg: '世論が熱狂している：政府は、世論に引きずられ、軍を抑えにくくなる。' },
     { w: (S) => S.aP <= 10 || S.nP <= 10, fx: { opn: 3, grudge: 2 }, msg: '軍が弱体化している：国防への不安が高まり、軍の不満が積もる。' },
     { w: (S) => S.ctl <= 0, fx: { crt: -2 }, msg: '' },
     { w: (S) => S.crt <= 10, fx: { par: -1 }, msg: '' },
-    { w: (S) => S.rel.us <= -60, fx: { res: -2, eco: -1 }, msg: '米国との関係が、極度に悪い：資源と景気が傷つく。' },
+    { w: (S) => S.rel.us <= -60, fx: { res: -2 }, msg: '米国との関係が、極度に悪い：資源の確保が、難しくなる。' },
     { w: (S) => S.rel.uk <= -60, fx: { res: -1 }, msg: '英国との関係が、極度に悪い：資源の確保が、難しくなる。' },
-    { w: (S) => S.rel.cn <= -90, fx: { eco: -1, fin: -1 }, msg: '中国との関係が、極度に悪い：中国市場を失い、景気と財政が傷つく。' },
+    { w: (S) => S.rel.cn <= -90, fx: { fin: -1 }, msg: '中国との関係が、極度に悪い：中国市場を失い、財政が傷つく。' },
     { w: (S) => S.rel.su <= -60, fx: { mil: 1 }, msg: '' },
   ];
   function applyLimits(S) { LIMITS.forEach((l) => { if (l.w(S)) addFx(S, l.fx); }); }
+  /* 景気・生活が高いことの見返り（毎期。設計値。仕様書24章）。昭和恐慌と農村の窮乏は、青年将校や右翼の不満の背景だった。暮らしが安定していれば、その動きは広がりにくい */
+  const BONUSES = [
+    { w: (S) => S.eco >= 60, fx: { fin: 2, par: 1 }, msg: '景気が好調：毎期、財政が潤い、政党への信頼が高まる。' },
+    { w: (S) => S.life >= 60, fx: { grudge: -1, ctl: 1 }, msg: '暮らしが安定している：軍や右翼の不満が積もりにくく、政府は、軍を抑えやすい。' },
+  ];
+  function applyBonuses(S) {
+    BONUSES.forEach((b) => { if (b.w(S)) addFx(S, b.fx); });
+    if (S.life >= 60) { if (S.aL > 0) S.aL -= 1; if (S.nL > 0) S.nL -= 1; }          // 軍の傾きが、強硬になりにくい
+    if (S.eco >= 60 && S.life >= 60 && S.opn > 35) S.opn -= 2;                         // 景気と暮らしがよいと、世論は、熱狂しにくい
+  }
   // いま働いている代償の説明（画面に出す。隠れた値の限界は、出さない）
   function limitMsgs(S) {
-    const a = S.fin <= 0 ? ['財政が尽きている：毎期、生活と政党への信頼が下がる（緊縮財政で、立て直せる）。'] : [];
-    return a.concat(LIMITS.filter((l) => l.msg && l.w(S)).map((l) => l.msg));
+    const a = S.fin <= 0 ? [{ t: '財政が尽きている：毎期、生活と政党への信頼が下がる（緊縮財政で、立て直せる）。', good: false }] : [];
+    return a.concat(LIMITS.filter((l) => l.msg && l.w(S)).map((l) => ({ t: l.msg, good: false })), BONUSES.filter((b) => b.w(S)).map((b) => ({ t: b.msg, good: true })));
   }
   function endPeriod(S) {
     // 毎期の自然な動き（設計値。仕様書17章）。値が上限・下限に張りつかないようにするための、平均への戻りを含む
@@ -122,6 +132,14 @@
     S.fin += Math.round((S.eco - 40) / 8) - Math.min(2, Math.round((S.mil - 40) / 15));
     if (S.fin <= 0) { S.life -= 2; S.par -= 2; S.broke = (S.broke || 0) + 1; }   // 財政が尽きた期は、暮らしと政党への信頼が、傷つく（財政の破綻の代償。仕様書22章）
     applyLimits(S);
+    // 戦時の景気と暮らし（設計値。仕様書24章）：軍需で景気は押し上げられる（1943年まで）が、統制と物資不足で、暮らしは苦しくなる。暮らしは、底を打つと、ある程度、持ちこたえる
+    if (S.life < 30) S.life += Math.round((30 - S.life) / 12);
+    if (S.flags.china_war) S.life -= 1;
+    if (S.flags.war_us) S.life -= 1;
+    if (S.home >= 45) S.life -= 1;
+    if (S.flags.war_us && S.stam < 30) { S.life -= 1; S.eco -= 2; }
+    if (S.flags.china_war && S.p <= 43) S.eco += 2;
+    applyBonuses(S);
     // 軍事費の比率（帝国書院の統計表に合わせた、設計値。仕様書21章）：日中戦争で臨時軍事費が膨らみ、太平洋戦争でさらに膨らむが、国家財政に占める比率は、8割台で頭打ちになる
     if (S.flags.china_war && S.mil < 75) S.mil += 2;
     if (S.flags.war_us) S.mil += 1;
