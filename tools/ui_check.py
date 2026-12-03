@@ -15,7 +15,7 @@ EDGE = next(c for c in ['C:/Program Files (x86)/Microsoft/Edge/Application/msedg
 def url(rel):
     return 'file:///' + urllib.parse.quote(os.path.join(ROOT, rel).replace('\\', '/'), safe='/:')
 
-scripts = ['core/rng.js', 'core/save.js', 'data/base.js', 'data/events.js', 'data/periods_b.js', 'data/events_b.js', 'data/periods_c.js', 'data/events_c.js', 'data/periods_d.js', 'data/events_d.js', 'data/periods_e.js', 'data/events_e.js', 'data/periods_alt.js', 'data/endings.js', 'story/engine.js']
+scripts = ['core/rng.js', 'core/save.js', 'data/base.js', 'data/events.js', 'data/periods_b.js', 'data/events_b.js', 'data/periods_c.js', 'data/events_c.js', 'data/periods_d.js', 'data/events_d.js', 'data/periods_e.js', 'data/events_e.js', 'data/events_f.js', 'data/periods_alt.js', 'data/endings.js', 'story/engine.js']
 PLAY = url('game/play.html')
 
 COMMON = r"""
@@ -28,7 +28,7 @@ function collect() {
   const seen = {}, out = [];
   const keep = (S, key, max) => { seen[key] = (seen[key] || 0); if (seen[key] >= (max || 1)) return; seen[key]++; out.push({ key, S: clone(S) }); };
   for (let seed = 1; seed <= 24; seed++) {
-    for (const bot of ['hist', 'random']) {
+    for (const bot of ['hist', 'random', 'pace']) {
       const S = Engine.begin('ui' + seed);
       const br = RNG.make('b' + seed + bot);
       let guard = 0;
@@ -36,7 +36,7 @@ function collect() {
         if (S.phase === 'policy') {
           keep(S, 'policy@' + S.p, 1);
           const ok = Engine.policies(S).filter(p => p.ok);
-          Engine.doPolicy(S, br.pick(ok).id);
+          Engine.doPolicy(S, bot === 'pace' ? (ok.find(p => p.id === (S.p % 2 ? 'coop' : 'arm')) || ok[0]).id : br.pick(ok).id);
         } else if (S.phase === 'event') {
           const ev = Engine.currentEvent(S);
           keep(S, 'event@' + ev.id, 1);
@@ -134,6 +134,25 @@ async function go() {
     if (W === 390 && H === 844 || W === 375 && H === 667) {
       for (const st of evs) {
         for (const [nm, f] of [['low', LOW], ['high', HIGH]]) { await one(W, H, {key: st.key, S: f(clone(st.S))}, st.key + '+' + nm); cases++; }
+      }
+    }
+    // 能力値の説明（陸軍・海軍のチップをタップすると、数字と色の棒の意味が出る）
+    {
+      const ps = states.find(x => /^policy@/.test(x.key));
+      put(ps.S); await loadFrame(FR, %(PLAY)s); cases++;
+      const d2 = FR.contentDocument;
+      for (const k of ['aP', 'nP', 'fin']) {
+        const chip = d2.querySelector('.chip[data-k="' + k + '"]');
+        if (!chip) { results.push({tag: 'help-' + k + '@' + W + 'x' + H, bad: ['チップが無い']}); continue; }
+        chip.click();
+        const sh = d2.getElementById('sheet'), tx = sh.textContent;
+        const bad = [];
+        if (sh.hidden) bad.push('説明が開かない');
+        if ((k === 'aP' || k === 'nP') && !(/傾き/.test(tx) && /穏健/.test(tx) && /強硬/.test(tx))) bad.push('傾きの説明が無い');
+        if (/統制力\d|開戦圧力\d|宮中の信任\d/.test(tx)) bad.push('隠れた値の実数が出る');
+        d2.getElementById('shClose').click();
+        if (!sh.hidden) bad.push('説明が閉じない');
+        if (bad.length) results.push({tag: 'help-' + k + '@' + W + 'x' + H, bad});
       }
     }
     // 開始画面

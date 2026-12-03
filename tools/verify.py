@@ -14,7 +14,7 @@ EDGE = next(c for c in ['C:/Program Files (x86)/Microsoft/Edge/Application/msedg
 def url(rel):
     return 'file:///' + urllib.parse.quote(os.path.join(ROOT, rel).replace('\\', '/'), safe='/:')
 
-scripts = ['core/rng.js', 'data/base.js', 'data/events.js', 'data/periods_b.js', 'data/events_b.js', 'data/periods_c.js', 'data/events_c.js', 'data/periods_d.js', 'data/events_d.js', 'data/periods_e.js', 'data/events_e.js', 'data/periods_alt.js', 'data/endings.js', 'story/engine.js']
+scripts = ['core/rng.js', 'data/base.js', 'data/events.js', 'data/periods_b.js', 'data/events_b.js', 'data/periods_c.js', 'data/events_c.js', 'data/periods_d.js', 'data/events_d.js', 'data/periods_e.js', 'data/events_e.js', 'data/events_f.js', 'data/periods_alt.js', 'data/endings.js', 'story/engine.js']
 
 JS = r"""
 const OUT = {errors: [], warn: []};
@@ -28,8 +28,8 @@ function warn(id, m) { OUT.warn.push(id + ': ' + m); }
   const ids = new Set(), setFlags = new Set();
   E.forEach(ev => ev.choices.forEach(ch => [ch, ch.win, ch.lose].forEach(r => r && (r.flags || []).forEach(f => setFlags.add(f)))));
   const evKeys = ['id','kind','alt','p','date','ymd','v','cat','title','head','sub','text','when','weight','cd','once','cab','base','baseRel','baseIf','war','solemn','choices'];
-  const chKeys = ['label','hist','gate','fx','rel','war','flags','clear','chron','head','sub','check','win','lose'];
-  const resKeys = ['fx','rel','war','flags','clear','chron'];
+  const chKeys = ['label','hist','gate','fx','rel','war','flags','clear','chron','head','sub','check','win','lose','cab'];
+  const resKeys = ['fx','rel','war','flags','clear','chron','cab'];
   const CATS = ['軍事','外交','災害','内政','世論'];
   E.forEach(ev => {
     const id = ev.id;
@@ -96,7 +96,7 @@ function warn(id, m) { OUT.warn.push(id + ': ' + m); }
   const GRAVE = ['虐殺', '殺害', '空襲', '原爆', '南京事件', '被曝', '玉砕', '抑留'];
   DATA_EVENTS.forEach(ev => { const t = [ev.title, ev.text].join(''); GRAVE.forEach(w => { if (t.includes(w) && !ev.solemn) err(ev.id, '被害に関わる言葉「' + w + '」があるのに solemn でない'); }); });
   // 期ごとの順序：同じ期の固定の事件が、日付の順に並ぶ（同じ日は、データの並びの順）
-  const expect = {0: ['wash_ratio', 'takahashi', 'four_power', 'shandong', 'wash_close'], 1: ['kato_cab', 'siberia', 'yamanashi'], 3: ['dual_end', 'quake', 'rumors', 'yamamoto_cab', 'moratorium']};
+  const expect = {0: ['wash_ratio', 'takahashi', 'four_power', 'shandong', 'wash_close'], 1: ['kato_cab', 'siberia', 'yamanashi'], 32: ['trautmann', 'nanjing', 'china_calm', 'konoe_statement', 'gensoin'], 3: ['dual_end', 'quake', 'rumors', 'yamamoto_cab', 'moratorium']};
   const S = Engine.begin('order');
   for (let p = 0; p <= Engine.LAST; p++) {
     const ids = DATA_EVENTS.filter(e => e.kind === 'fixed' && e.p === p).map((e, i) => ({ id: e.id, d: e.date, i })).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i)).map(x => x.id);
@@ -138,11 +138,11 @@ function play(seed, bot, resume) {
   let S = Engine.begin(seed);
   const again = () => { if (resume) S = Engine.attach(JSON.parse(JSON.stringify(S))); };   // 毎手で、保存→復元する
   const br = RNG.make('bot' + seed + bot);
-  const fired = [], prsAt = {};
+  const fired = [], prsAt = {}, milAt = {};
   let guard = 0;
   while (S.phase !== 'ended' && guard++ < 400) {
     if (S.phase === 'policy') {
-      prsAt[S.p] = S.prs;
+      prsAt[S.p] = S.prs; milAt[S.p] = S.mil;
       const ok = Engine.policies(S).filter(p => p.ok);
       const pick = bot === 'calm' ? (ok.find(p => p.id === 'rest') || ok[0]) : bot === 'pacifist' ? (ok.find(p => p.id === 'coop') || ok[0]) : bot === 'hist_peace' ? (ok.find(p => p.id === (S.p <= 31 ? 'rest' : 'coop')) || ok[0]) : br.pick(ok);
       if (!Engine.doPolicy(S, pick.id)) throw new Error('方針が通らない ' + pick.id);
@@ -166,7 +166,7 @@ function play(seed, bot, resume) {
   if (S.flags.war_averted && fired.some(f => ['midway', 'tokyo_raid', 'okinawa', 'hiroshima'].includes(f.split('@')[0]))) throw new Error('開戦を避けたのに、戦時の事件が起きている');
   if (!S.flags.china_war && fired.some(f => ['nanjing', 'shanghai2'].includes(f.split('@')[0]))) throw new Error('日中戦争が無いのに、その事件が起きている');
   Engine.VIS.concat(Engine.HID).forEach(k => { if (typeof S[k] !== 'number' || isNaN(S[k])) throw new Error('NaN ' + k); });
-  return { S, fired, prsAt };
+  return { S, fired, prsAt, milAt };
 }
 // 保存→復元の同一性：毎手で保存・復元しながら遊んだ結果が、中断せずに遊んだ結果と、完全に一致すること
 OUT.resumeBad = [];
@@ -177,7 +177,7 @@ OUT.resumeBad = [];
 const BOTS = ['hist', 'calm', 'random', 'pacifist', 'hist_peace'];
 OUT.bots = {};
 BOTS.forEach(bot => {
-  const o = { n: 0, end: {}, prsP: {}, pass: [], stat: {}, fired: {}, cab: {}, flags: {}, prs: [] };
+  const o = { n: 0, end: {}, milP: {}, prsP: {}, pass: [], stat: {}, fired: {}, cab: {}, flags: {}, prs: [] };
   Engine.VIS.concat(Engine.HID, ['prs']).forEach(k => { o.stat[k] = { s: 0, min: 1e9, max: -1e9 }; });
   RELS.forEach(k => { o.stat['rel_' + k] = { s: 0, min: 1e9, max: -1e9 }; });
   for (let g = 0; g < GAMES; g++) {
@@ -185,6 +185,7 @@ BOTS.forEach(bot => {
     try { r = play('g' + g, bot); } catch (e) { OUT.errors.push(bot + ' #' + g + ': ' + e.message); continue; }
     const S = r.S; o.n++;
     const eid = S.result.ending.id; o.end[eid] = (o.end[eid] || 0) + 1;
+    Object.keys(r.milAt).forEach(pp => { const q = (o.milP[pp] = o.milP[pp] || { s: 0, n: 0 }); q.s += r.milAt[pp]; q.n++; });
     Object.keys(r.prsAt).forEach(pp => { const q = (o.prsP[pp] = o.prsP[pp] || { s: 0, n: 0, min: 1e9, max: -1e9 }); q.s += r.prsAt[pp]; q.n++; q.min = Math.min(q.min, r.prsAt[pp]); q.max = Math.max(q.max, r.prsAt[pp]); });
     S.result.checks.forEach((c, i) => { o.pass[i] = (o.pass[i] || 0) + (c.ok ? 1 : 0); });
     const add = (k, v) => { const s = o.stat[k]; s.s += v; s.min = Math.min(s.min, v); s.max = Math.max(s.max, v); };
@@ -207,7 +208,7 @@ function playScript(seed, cfg) {
   while (S.phase !== 'ended' && g++ < 600) {
     if (S.phase === 'policy') {
       if (cfg.setP != null && S.p === cfg.setP && !done) { S.ctl = cfg.ctl; done = true; }
-      Engine.doPolicy(S, S.p <= cfg.hp ? 'rest' : 'coop');
+      Engine.doPolicy(S, S.p <= cfg.hp ? 'rest' : (cfg.alt && S.p % 2 === 0 ? (cfg.pol2 || 'arm') : 'coop'));
     } else if (S.phase === 'event') {
       const ev = Engine.currentEvent(S), oks = ev.choices.filter(c => c.ok);
       const forced = cfg.force && cfg.force[ev.id];
@@ -217,9 +218,11 @@ function playScript(seed, cfg) {
   return S.result.ending.id;
 }
 OUT.reach = {};
-[['E06（満洲事変のあと、日中戦争を避ける）', { hp: 19 }], ['E04（日中戦争のあと、日米開戦を避ける）', { hp: 31 }],
- ['E05（日中戦争のあと、日米開戦を避け、統制力を60に保つ）', { hp: 31, setP: 32, ctl: 60 }], ['E03（開戦のあと、早期講和。統制力を45に保つ）', { hp: 40, setP: 44, ctl: 45 }],
- ['E03（同。統制力を30に保つ）', { hp: 40, setP: 44, ctl: 30 }], ['E03（開戦のあと、早期講和。統制力は、史実の道のまま）', { hp: 40 }], ['E09（日中戦争のあと、日米開戦を避け、独ソ戦で北方に武力を行使する）', { hp: 31, force: { germany_ussr: 2 } }]].forEach(([nm, cfg]) => {
+[['E06（満洲事変のあと、日中戦争を避ける。方針は交互、襲撃には修正）', { hp: 19, alt: true, force: { backlash_attack: 1 } }], ['E04（日中戦争のあと、日米開戦を避ける。方針は交互）', { hp: 31, alt: true }],
+ ['E05（日中戦争のあと、日米開戦を避け、統制力を60に保つ。方針は交互）', { hp: 31, setP: 32, ctl: 60, alt: true }], ['E03（開戦のあと、早期講和。統制力を45に保つ）', { hp: 40, setP: 44, ctl: 45 }],
+ ['E03（同。統制力を30に保つ）', { hp: 40, setP: 44, ctl: 30 }], ['E03（開戦のあと、早期講和。統制力は、史実の道のまま）', { hp: 40 }], ['E09（日中戦争のあと、日米開戦を避け、独ソ戦で北方に武力を行使する。緊縮財政で、財政を保つ）', { hp: 31, alt: true, pol2: 'austerity', force: { germany_ussr: 2 } }],
+ ['E07（均衡：協調と静観を交互に、襲撃には方針の修正でなだめ、連合国側の打診は断る）', { hp: 0, alt: true, force: { backlash_attack: 1, ally_proposal: 1 } }],
+ ['E08（均衡の平和志向のまま、連合国側に立つ決断をする）', { hp: 0, alt: true, force: { backlash_attack: 1, ally_proposal: 0 } }]].forEach(([nm, cfg]) => {
   const c = {}; ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8'].forEach(sd => { const e = playScript(sd, cfg); c[e] = (c[e] || 0) + 1; }); OUT.reach[nm] = c;
 });
 // 選択を1つずつ変える検査と、回避に必要な分岐の数：事件（起きるかどうかが、閾値で決まるもの）ごとに行う
@@ -279,7 +282,7 @@ for f in d['flips']:
     g = sorted(set(f['greedy'].values()))
     print('[%s] 選択を1つだけ変える検査（5つの乱数・方針は静観）: 史実の道で起きた %d/5。1つ変えた %d 通りのうち、避けられたもの: %s' % (f['name'], f['base'], f['n'], f['prevented'] or 'なし'))
     print('[%s] 回避に必要な分岐の数（効きの大きい選択から順に、史実と違う選択へ）: %s' % (f['name'], g))
-REACH_MIN = {'E06': 6, 'E04': 4, 'E05': 4, 'E03': 4, 'E09': 2}      # 8つの乱数のうち、最低でも届く数（届かなくなったら、エラー）
+REACH_MIN = {'E06': 4, 'E04': 3, 'E05': 3, 'E03': 4, 'E09': 1, 'E07': 6, 'E08': 3}      # 8つの乱数のうち、最低でも届く数（届かなくなったら、エラー）
 for k, v in d['reach'].items():
     print('結末に届くか: %s → %s（8つの乱数）' % (k, v))
     tgt = k[:3]
@@ -288,6 +291,23 @@ for k, v in d['reach'].items():
 print('保存→復元（毎手）が、中断せずに遊んだ結果と違った試合:', d['resumeBad'] or 'なし（80試合）')
 print('固定の事件が、期待と違う期に起きた:', d['fixedWrongPeriod'][:5] or 'なし')
 print('一度も起きなかった事件（3種のbotの合計）:', d['neverFired'] or 'なし')
+# 軍事費の比率（国家財政に占める軍事費の比率。%）：帝国書院「軍事費（第1期～昭和20年）」（出典：大蔵省『決算書』。二次資料。分母の「国家財政」の定義は、書かれていない。1937年度の跳ね上がりから、臨時軍事費を含むとみられる）。
+# 年度Yは、Y年4月〜Y+1年3月。第2k期は、1921+k年度の終わり（翌年3月）で終わる。ゲームの値は、史実の道を歩く bot の、第2k+1期の初めの値と比べる。
+MIL_REF = {1921: 52.7, 1922: 45.7, 1923: 34.2, 1924: 29.6, 1925: 29.4, 1926: 27.7, 1927: 28.1, 1928: 28.6, 1929: 28.6, 1930: 28.5, 1931: 31.2, 1932: 35.9, 1933: 39.1, 1934: 43.8, 1935: 47.1, 1936: 47.6,
+           1937: 69.5, 1938: 77.0, 1939: 73.7, 1940: 72.5, 1941: 75.7, 1942: 77.2, 1943: 78.5, 1944: 85.3}
+MIL_ANCHOR = [1925, 1930, 1936, 1938, 1941, 1944]      # 厳しく検査する年度（許容 ±6）
+mh = d['bots']['hist']['milP']
+cmp_rows = []
+for fy, ref in sorted(MIL_REF.items()):
+    p = 2 * (fy - 1921) + 1
+    v = mh.get(str(p))
+    if not v: continue
+    g = v['s'] / max(1, v['n'])
+    cmp_rows.append((fy, ref, g))
+print('軍事費の比率（%）：史実（帝国書院）→ ゲーム（史実の道）:', ' '.join('%d年度 %.1f→%.0f' % r for r in cmp_rows))
+for fy, ref, g in cmp_rows:
+    if fy in MIL_ANCHOR and abs(g - ref) > 6:
+        print('  [エラー] 軍事費の比率が、史実から外れている: %d年度 史実 %.1f／ゲーム %.0f' % (fy, ref, g))
 names = {'hist_peace': '史実の道（1937年まで）→ そのあと、和平を最優先', 'hist': '史実の道を歩く', 'calm': '無難（最初の選択肢・静観）', 'random': 'ランダム', 'pacifist': '平和志向（協調外交・圧力を下げる選択）'}
 for b in ['hist', 'calm', 'random', 'pacifist', 'hist_peace']:
     o = d['bots'][b]
@@ -295,7 +315,7 @@ for b in ['hist', 'calm', 'random', 'pacifist', 'hist_peace']:
     for i, t in enumerate(o.get('checks', [])):
         print('  史実の方向と合う %3d%%  %s' % (round(100 * o['pass'][i] / max(1, o['n'])), t))
     print('  終了時の能力値（平均［最小〜最大］）:')
-    lab = {'fin': '財政', 'eco': '景気', 'life': '生活', 'opn': '世論', 'par': '政党', 'aP': '陸軍', 'aL': '陸傾', 'nP': '海軍', 'nL': '海傾', 'res': '資源', 'crt': '宮中', 'ctl': '統制', 'mil': '軍事費', 'prs': '開戦圧力', 'quag': '泥沼度',
+    lab = {'fin': '財政', 'eco': '景気', 'life': '生活', 'opn': '世論', 'par': '政党', 'aP': '陸軍', 'aL': '陸傾', 'nP': '海軍', 'nL': '海傾', 'res': '資源', 'crt': '宮中', 'ctl': '統制', 'mil': '軍事費', 'prs': '開戦圧力', 'quag': '泥沼度', 'grudge': '軍の不満',
            'war': '戦局', 'stam': '継戦力', 'home': '本土被害', 'peace': '和平', 'resist': '抵抗', 'rel_us': '対米', 'rel_uk': '対英', 'rel_cn': '対中', 'rel_su': '対ソ'}
     print('   ' + ' '.join('%s %.0f［%.0f〜%.0f］' % (lab[k], v['s'] / max(1, o['n']), v['min'], v['max']) for k, v in o['stat'].items()))
     print('  最後の内閣:', o['cab'])

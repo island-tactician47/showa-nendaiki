@@ -14,7 +14,7 @@
       when: { flags: ['manchu_war'] },
       text: '関東軍は、満洲の各地へ、行動を広げている。国際連盟は、日本の撤兵を求める動きを見せている。政府は、軍の行動を抑える手立てを、迫られている。',
       choices: [
-        { label: '軍の行動の拡大を、黙認する', hist: true, fx: { aL: 3, opn: 4, ctl: -3 }, rel: { cn: -6, us: -3 }, flags: ['spread_condone'],
+        { label: '軍の行動の拡大を、黙認する', hist: true, fx: { aL: 3, opn: 4, ctl: -3, mil: 2 }, rel: { cn: -6, us: -3 }, flags: ['spread_condone'],
           chron: '関東軍は、満洲の各地へ行動を広げた。政府は、これを黙認した。' },
         { label: '拡大に歯止めをかける', check: { stat: 'ctl', dc: 62 },
           win: { fx: { ctl: 2, aL: 1, opn: -2 }, rel: { cn: -1 }, flags: ['spread_halt'], chron: '政府は、軍の行動の拡大に歯止めをかけ、関東軍は、動きを抑えた。' },
@@ -33,8 +33,8 @@
       when: { flags: ['manchu_war'] },
       text: '1月、上海で、日中両軍が衝突した。列国の目が、上海に集まっている。',
       choices: [
-        { label: '拡大を避け、早期の停戦を探る', hist: true, fx: { opn: -1, ctl: 1 }, rel: { us: 2, uk: 2 }, flags: ['shanghai_truce'], chron: '政府は、上海での拡大を避け、停戦を探った。' },
-        { label: '増援を送り、戦いを広げる', fx: { aL: 3, nL: 3, opn: 4, fin: -3 }, rel: { us: -4, uk: -4, cn: -6 }, flags: ['shanghai_wide'], chron: '政府は、上海に増援を送り、戦いを広げた。' },
+        { label: '拡大を避け、早期の停戦を探る', hist: true, fx: { opn: -1, ctl: 1, mil: 1 }, rel: { us: 2, uk: 2 }, flags: ['shanghai_truce'], chron: '政府は、上海での拡大を避け、停戦を探った。' },
+        { label: '増援を送り、戦いを広げる', fx: { aL: 3, nL: 3, opn: 4, fin: -3, mil: 2 }, rel: { us: -4, uk: -4, cn: -6 }, flags: ['shanghai_wide'], chron: '政府は、上海に増援を送り、戦いを広げた。' },
       ] },
     { id: 'manchukuo', kind: F, p: 20, date: '1932-03-01', ymd: '1932年3月', v: '◎', cat: '外交', title: '満洲国の建国',
       head: '満洲国の建国を宣言　承認を求める声', sub: '列国は、傀儡と見る向きが多い',
@@ -77,7 +77,7 @@
       when: { flags: ['manchu_war'] },
       text: '9月15日、日本は、日満議定書を結び、満洲国を承認する運びとなった。国際連盟の調査団の報告が、近く公表される見通しである。',
       choices: [
-        { label: '満洲国を承認する', hist: true, fx: { aL: 3, opn: 5, ctl: -2 }, rel: { us: -5, uk: -4, cn: -8 }, flags: ['manchukuo_recog'], chron: '9月15日、日本は、日満議定書を結び、満洲国を承認した。' },
+        { label: '満洲国を承認する', hist: true, fx: { aL: 3, opn: 5, ctl: -2, mil: 1 }, rel: { us: -5, uk: -4, cn: -8 }, flags: ['manchukuo_recog'], chron: '9月15日、日本は、日満議定書を結び、満洲国を承認した。' },
         { label: '承認を見送り、連盟の結論を待つ', fx: { aL: 4, opn: -2, ctl: -2 }, rel: { us: 2, uk: 2 }, flags: ['manchukuo_wait'], chron: '政府は、満洲国の承認を見送り、連盟の結論を待つ姿勢を示した。' },
       ] },
 
@@ -114,7 +114,7 @@
       head: '景気は上向く　陸海軍が予算の大幅増を要求', sub: '国債の発行が重なる',
       text: '金輸出の再禁止のあと、景気は持ち直しつつある。蔵相は、国債の発行で財政を支えてきたが、陸海軍は、予算の大幅な増額を求めている。',
       choices: [
-        { label: '軍事予算を、大幅に認める', hist: true, fx: { mil: 6, eco: 3, aP: 3, nP: 3, fin: -4, aL: -1, nL: -1 }, flags: ['mil_big'], chron: '政府は、陸海軍の予算を、大幅に認めた。' },
+        { label: '軍事予算を、大幅に認める', hist: true, fx: { mil: 4, eco: 3, aP: 3, nP: 3, fin: -4, aL: -1, nL: -1 }, flags: ['mil_big'], chron: '政府は、陸海軍の予算を、大幅に認めた。' },
         { label: '軍事予算を、抑える', fx: { mil: -2, eco: 1, aL: 3, nL: 3, ctl: -3, fin: 1 }, flags: ['mil_hold'], chron: '政府は、陸海軍の予算の増額を、抑えた。' },
       ] },
 
@@ -136,7 +136,7 @@
       head: '軍縮条約の廃棄を通告へ　期限は1936年末', sub: '海軍内にも継続を求める声',
       text: '12月、政府は、ワシントン海軍軍縮条約の廃棄を、米国などに通告する運びとなった。条約の期限は、1936年末に切れる。海軍の内部には、条約の継続を主張する声もある。',
       choices: [
-        { label: '廃棄を通告する', hist: true, fx: { nP: 3, mil: 4, nL: -2, fin: -2 }, rel: { us: -6, uk: -5 }, flags: ['wash_denounce'], chron: '12月、日本は、ワシントン海軍軍縮条約の廃棄を通告した。' },
+        { label: '廃棄を通告する', hist: true, fx: { nP: 3, mil: 2, nL: -2, fin: -2 }, rel: { us: -6, uk: -5 }, flags: ['wash_denounce'], chron: '12月、日本は、ワシントン海軍軍縮条約の廃棄を通告した。' },
         { label: '条約の継続を探る', fx: { nL: 4, ctl: -2 }, rel: { us: 2, uk: 2 }, flags: ['wash_keep'], chron: '日本は、ワシントン海軍軍縮条約の継続を探った。' },
       ] },
     { id: 'organ_theory', kind: F, p: 26, date: '1935-02-18', ymd: '1935年2月', v: '△', cat: '内政', title: '天皇機関説をめぐる攻撃',
@@ -164,7 +164,7 @@
       head: '海軍軍縮会議で、日本の主張は通らず　脱退も議論に', sub: '条約の枠組みが失われる',
       text: '1936年1月、第2次ロンドン海軍軍縮会議で、日本は、各国と同じ水準の保有を求めたが、認められなかった。会議からの脱退が、議論されている。',
       choices: [
-        { label: '会議から脱退する', hist: true, fx: { nP: 3, mil: 5, nL: -2, opn: 3, fin: -2 }, rel: { us: -5, uk: -5 }, flags: ['london2_exit'], chron: '1936年1月、日本は、第2次ロンドン海軍軍縮会議から脱退した。' },
+        { label: '会議から脱退する', hist: true, fx: { nP: 3, mil: 2, nL: -2, opn: 3, fin: -2 }, rel: { us: -5, uk: -5 }, flags: ['london2_exit'], chron: '1936年1月、日本は、第2次ロンドン海軍軍縮会議から脱退した。' },
         { label: '会議にとどまり、妥協を探る', fx: { nL: 4, ctl: -2 }, rel: { us: 2, uk: 2 }, flags: ['london2_stay'], chron: '日本は、会議にとどまり、妥協を探った。' },
       ] },
     { id: 'feb26', kind: F, p: 28, date: '1936-02-26', ymd: '1936年2月', v: '◎', cat: '内政', title: '二・二六事件',
@@ -210,7 +210,7 @@
       head: '五相会議、国策の基準を議論　北は守り、南へ進むか', sub: '陸軍は北、海軍は南を重んじる',
       text: '8月、首相・外相・陸相・海相・蔵相の五人の大臣が集まり、国策の基準を決めようとしている。陸軍は、北方のソ連への備えを、海軍は、南方への進出を、それぞれ重んじている。',
       choices: [
-        { label: '国策の基準を定める（北方は守り、南方へ進む。軍備も拡充する）', hist: true, fx: { aL: 3, nL: 3, mil: 4, fin: -3, aP: 2, nP: 2 }, flags: ['kokusaku36'], chron: '8月、五相会議は、北方を守り南方へ進む方針と、軍備の拡充を含む、国策の基準を決めた。' },
+        { label: '国策の基準を定める（北方は守り、南方へ進む。軍備も拡充する）', hist: true, fx: { aL: 3, nL: 3, mil: 1, fin: -3, aP: 2, nP: 2 }, flags: ['kokusaku36'], chron: '8月、五相会議は、北方を守り南方へ進む方針と、軍備の拡充を含む、国策の基準を決めた。' },
         { label: '基準は定めず、陸海軍の調整にとどめる', fx: { ctl: -2, aL: 1, nL: 1 }, flags: ['no_kokusaku'], chron: '政府は、国策の基準を定めず、陸海軍の調整にとどめた。' },
       ] },
 
@@ -241,12 +241,12 @@
       when: { min: { prs: g.MARCO_PRS } },
       text: '7月7日の夜、北京郊外の盧溝橋で、日中両軍の衝突が起きた。現地では、停戦の交渉が進んでいるが、陸軍の内部には、この機会に、中国に打撃を与えるべきだという声も強い。',
       choices: [
-        { label: '不拡大を掲げつつ、増派を決める', hist: true, fx: { aL: 4, opn: 5, ctl: -3, fin: -2 }, rel: { cn: -8, us: -3 }, flags: ['china_war', 'reinforce'],
+        { label: '不拡大を掲げつつ、増派を決める', hist: true, fx: { aL: 4, opn: 5, ctl: -3, fin: -2, mil: 12 }, rel: { cn: -8, us: -3 }, flags: ['china_war', 'reinforce'],
           chron: '7月7日、盧溝橋で日中両軍が衝突した（盧溝橋事件）。政府は、不拡大を掲げながら、増派を決めた。' },
         { label: '不拡大を貫き、現地での停戦を急ぐ', check: { stat: 'ctl', dc: 64 },
           win: { fx: { ctl: 2, aL: 2, opn: -2 }, rel: { cn: -2 }, flags: ['china_local'], chron: '7月7日、盧溝橋で日中両軍が衝突した（盧溝橋事件）。政府は、不拡大を貫き、現地での停戦を急がせ、衝突は、現地で収まった。' },
-          lose: { fx: { ctl: -6, aL: 6, opn: 4 }, rel: { cn: -8 }, flags: ['china_war', 'reinforce_forced'], chron: '7月7日、盧溝橋で日中両軍が衝突した（盧溝橋事件）。政府は不拡大を貫こうとしたが、軍に押し切られ、増派を認めた。' } },
-        { label: '中国に打撃を与えるため、大規模に派兵する', fx: { aL: 6, opn: 8, ctl: -6, fin: -4 }, rel: { cn: -12, us: -6 }, flags: ['china_war', 'full_escalate'],
+          lose: { fx: { ctl: -6, aL: 6, opn: 4, mil: 12 }, rel: { cn: -8 }, flags: ['china_war', 'reinforce_forced'], chron: '7月7日、盧溝橋で日中両軍が衝突した（盧溝橋事件）。政府は不拡大を貫こうとしたが、軍に押し切られ、増派を認めた。' } },
+        { label: '中国に打撃を与えるため、大規模に派兵する', fx: { aL: 6, opn: 8, ctl: -6, fin: -4, mil: 14 }, rel: { cn: -12, us: -6 }, flags: ['china_war', 'full_escalate'],
           chron: '7月7日、盧溝橋で日中両軍が衝突した（盧溝橋事件）。政府は、中国に打撃を与えるため、大規模な派兵を決めた。' },
       ] },
     { id: 'marco_averted', kind: F, alt: true, p: 31, date: '1937-07-07', ymd: '1937年7月', v: '△', cat: '軍事', title: '現地の衝突、収まる',
@@ -259,7 +259,7 @@
       when: { flags: ['china_war'] },
       text: '8月、上海でも、日中両軍が衝突し、戦いは、華中へも広がった。',
       choices: [
-        { label: '戦いの拡大を、追認する', hist: true, fx: { aL: 3, nL: 3, opn: 4, fin: -3, mil: 3 }, rel: { cn: -6, us: -4, uk: -4 }, flags: ['shanghai2_condone'], chron: '8月、上海でも日中両軍が衝突し、戦いは華中へ広がった（第2次上海事変）。政府は、戦いの拡大を追認した。' },
+        { label: '戦いの拡大を、追認する', hist: true, fx: { aL: 3, nL: 3, opn: 4, fin: -3, mil: 6 }, rel: { cn: -6, us: -4, uk: -4 }, flags: ['shanghai2_condone'], chron: '8月、上海でも日中両軍が衝突し、戦いは華中へ広がった（第2次上海事変）。政府は、戦いの拡大を追認した。' },
         { label: '拡大を抑え、早期の収拾を図る', check: { stat: 'ctl', dc: 62 },
           win: { fx: { ctl: 2, aL: 1, opn: -2 }, rel: { cn: -2, us: 1 }, flags: ['shanghai2_limited'], chron: '8月、上海でも日中両軍が衝突した（第2次上海事変）。政府は、拡大を抑え、早期の収拾を図った。' },
           lose: { fx: { ctl: -5, aL: 5, opn: 4 }, rel: { cn: -6, us: -3 }, flags: ['shanghai2_wide'], chron: '8月、上海でも日中両軍が衝突し、戦いは華中へ広がった（第2次上海事変）。政府は、拡大を抑えようとしたが、軍は従わなかった。' } },

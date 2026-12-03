@@ -59,13 +59,35 @@
     $('shClose').onclick = () => { sh.hidden = true; };
   }
 
+  /* ---- 能力値の説明（上の指標を、タップすると出る） ---- */
+  const leanWord = (v) => (v <= -50 ? '強く穏健' : v <= -15 ? '穏健寄り' : v < 15 ? '中立' : v < 50 ? '強硬寄り' : '強硬');
+  function helpText(k) {
+    const o = { fin: ['財政', '国の財布の余裕。0 になると、毎期、生活と政党への信頼が下がる。積極財政・社会政策・大きな選択は、財政がないと選べない。緊縮財政で立て直せる。'],
+      eco: ['景気', '経済の調子。低いと、暮らしと財政に響く。5 以下で、毎期、財政と暮らしが傷つく。'],
+      life: ['生活', '国民の暮らし。低いと、政党への信頼が下がる。5 以下で、毎期、政党への信頼が下がり、消費が冷え込む。'],
+      opn: ['世論の熱', '国民の、外へ向かう熱。高いと、強硬な選択が支持される。90 以上で、政府は、世論に引きずられ、軍を抑えにくくなる。'],
+      par: ['政党の力', '議会と政党の基盤。低いと、軍に対抗しにくくなる（統制力に響く）。'] };
+    if (k === 'aP' || k === 'nP') {
+      const a = k === 'aP', P = Math.round(S[k]), Lv = Math.round(a ? S.aL : S.nL), n = a ? '陸軍' : '海軍';
+      return [n, '<b>数字（' + P + '）＝' + n + 'の力。</b>兵力・予算・発言力のめやす。軍縮や予算の削減で下がり、軍備の増強で上がる。10 以下になると、国防への不安が高まり、軍の不満が積もる。' +
+        '<br><br><b>色の棒（' + n + 'の傾き＝' + leanWord(Lv) + '）。</b>左の青が「穏健」（協調や軍縮を受け入れる）、右の赤が「強硬」（外への進出や、軍備の拡充を求める）。白い印が、いまの位置。' +
+        '<br>軍縮や、軍に不利な決定で、<b>' + n + 'の不満が強まり、印が赤（強硬）のほうへ動く</b>。強硬になるほど、開戦へ向かう圧力が高まる。軍備の増強や、軍に有利な決定で、印は、青へ戻る。放っておいても、少しずつ中立へ戻る。'];
+    }
+    return o[k] || ['', ''];
+  }
+  function showHelp(k) {
+    const h = helpText(k), sh = $('sheet');
+    sh.hidden = false;
+    sh.innerHTML = '<div class="sh-h"><b>' + esc(h[0]) + '</b><button class="hbtn" id="shClose">閉じる</button></div><div class="sh-b log"><p>' + (k === 'aP' || k === 'nP' ? h[1] : esc(h[1])) + '</p></div>';
+    $('shClose').onclick = () => { sh.hidden = true; };
+  }
   /* ---- 部品 ---- */
   function chips() {
     const cell = (k) => {
       const d = S.prev ? S[k] - S.prev[k] : 0;
       const cls = d > 0 ? 'up' : d < 0 ? 'dn' : '';
       const lean = k === 'aP' ? S.aL : k === 'nP' ? S.nL : null;
-      return '<div class="chip"><div class="l">' + L[k] + '</div><div class="v">' + Math.round(S[k]) + '</div>' +
+      return '<div class="chip" data-k="' + k + '"><div class="l">' + L[k] + '</div><div class="v">' + Math.round(S[k]) + '</div>' +
         (lean === null ? '<div class="d ' + cls + '">' + (d ? sg(d) : '') + '</div>' : '<div class="lean"><i style="left:' + Math.round((lean + 100) / 2) + '%"></i></div><div class="d ' + cls + '">' + (d ? sg(d) : '') + '</div>') + '</div>';
     };
     return '<div class="stats">' + ['fin', 'eco', 'life', 'opn', 'par', 'aP', 'nP'].map(cell).join('') + '</div>';
@@ -106,6 +128,7 @@
   function gameFrame(main, acts) {
     app.innerHTML = '<div class="game">' + chips() + newsHTML() +
       '<div class="info">' + main + warHTML() + cabHTML() + logHTML(8, S.phase === 'result') + dbgHTML() + '</div>' + relsHTML() + '<div class="acts">' + acts + '</div></div>';
+    app.querySelectorAll('.chip[data-k]').forEach((c) => { c.onclick = () => showHelp(c.dataset.k); });
   }
 
   /* ---- 画面 ---- */
@@ -135,7 +158,8 @@
       (x.ok ? '<small>' + esc(x.desc) + '</small>' : '<span class="why">' + esc(x.reason) + '</span>') + '</button>').join('');
     const om = Engine.omens(S, D.dex && D.dex.seen);
     gameFrame('<div class="msg"><b>' + esc(p.label) + '</b>　<span class="m">方針を選ぶ</span><div class="body">' + esc(p.intro) + '</div>' +
-      (om.length ? '<div class="m sm">経験からの予感：' + esc(om.join('、')) + '</div>' : '') + '</div>', acts);
+      (om.length ? '<div class="m sm">経験からの予感：' + esc(om.join('、')) + '</div>' : '') +
+      Engine.limitMsgs(S).slice(0, 2).map((t) => '<div class="warn sm">' + esc(t) + '</div>').join('') + '</div>', acts);
     app.querySelectorAll('button[data-id]').forEach((b) => { b.onclick = () => { Engine.doPolicy(S, b.dataset.id); persist(); render(); }; });
   }
 

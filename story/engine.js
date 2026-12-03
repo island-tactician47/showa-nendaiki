@@ -3,14 +3,14 @@
  * 進み具合はすべて S（保存データ）に入れる。乱数は seed と呼び出し回数（rc）から復元する。 */
 (function (g) {
   const VIS = ['fin', 'eco', 'life', 'opn', 'par', 'aP', 'aL', 'nP', 'nL'];       // 画面に出す指標
-  const HID = ['res', 'crt', 'ctl', 'mil', 'quag', 'war', 'stam', 'home', 'peace', 'resist'];     // 画面に出さない値。戦時の値（war〜resist）は、戦時だけ、別の欄に出す                                          // 画面に出さない値（prs は計算で出す）
+  const HID = ['res', 'crt', 'ctl', 'mil', 'quag', 'grudge', 'war', 'stam', 'home', 'peace', 'resist'];     // 画面に出さない値。戦時の値（war〜resist）は、戦時だけ、別の欄に出す                                          // 画面に出さない値（prs は計算で出す）
   const LEAN = { aL: 1, nL: 1 };                                                     // −100〜100。ほかは 0〜100
   const RELS = ['us', 'uk', 'cn', 'su'];
   const P = DATA_PERIODS;
   const EV = {};
   DATA_EVENTS.forEach((e) => { EV[e.id] = e; });
   const LAST = P.length - 1;
-  const VER = 4;                                              // 保存データの版。形が変わったら上げる（古い保存は、開始画面に戻る）
+  const VER = 7;                                              // 保存データの版。形が変わったら上げる（古い保存は、開始画面に戻る）
   let R = null;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -21,7 +21,8 @@
     RELS.forEach((k) => { S.rel[k] = clamp(S.rel[k], -100, 100); });
   }
   function addFx(S, fx) { if (fx) for (const k in fx) S[k] += fx[k]; }
-  function addRel(S, rel) { if (rel) for (const k in rel) S.rel[k] += rel[k]; }
+  // 関係の改善は、すでに良い関係では、効きが落ちる（収穫逓減）。悪化は、そのまま
+  function addRel(S, rel) { if (rel) for (const k in rel) S.rel[k] += rel[k] > 0 && S.rel[k] > 20 ? rel[k] * Math.max(0.25, 1 - S.rel[k] / 120) : rel[k]; }
 
   /* 開戦圧力（計算で出す。画面には出さない）。軍の強硬さ・対米・対中の関係・世論の熱・資源から。
    * 設計値：開始時にちょうど10になるよう、基準を引いている。重みは、実装のあとの検査で調整する（仕様書3章）。 */
@@ -38,9 +39,20 @@
     if (w.pMax != null && S.p > w.pMax) return false;
     for (const k in (w.min || {})) if (S[k] < w.min[k]) return false;
     for (const k in (w.max || {})) if (S[k] > w.max[k]) return false;
+    for (const k in (w.relMin || {})) if (S.rel[k] < w.relMin[k]) return false;
     for (const f of (w.flags || [])) if (!S.flags[f]) return false;
     for (const f of (w.notFlags || [])) if (S.flags[f]) return false;
     return true;
+  }
+  // 財政が足りないと選べない選択肢：財政を大きく減らす（6以上）選択肢は、財政がそれ以上ないと選べない。ただし、史実の道（hist）の選択肢は、国債などでまかなわれたものとして、いつでも選べる
+  function finCost(ch) {
+    const f = (r) => -((r && r.fx && r.fx.fin) || 0);
+    return ch.check ? Math.max(f(ch.win), f(ch.lose)) : f(ch);
+  }
+  function choiceGate(ch) {
+    const c = finCost(ch);
+    if (ch.hist || c < 6 || (ch.gate || []).some((x) => x.stat === 'fin')) return ch.gate;
+    return (ch.gate || []).concat([{ stat: 'fin', min: c, reason: '財政が足りず、選べない' }]);
   }
   // 統帥権の仕組み：軍の力や統制力が足りないと、選べない選択肢がある
   function gateFail(S, gate) {
@@ -82,11 +94,38 @@
       return endPeriod(S);
     }
   }
+  /* 値が限界に達したときの代償（毎期の終わりに。設計値。仕様書23章）。史実の道の、事件の起き方を変えないよう、開戦圧力に効く値（軍の傾き）への影響は、最小限にしている */
+  const LIMITS = [
+    { w: (S) => S.eco <= 5, fx: { fin: -2, life: -2 }, msg: '景気が底をついている：毎期、財政と暮らしが傷つく。' },
+    { w: (S) => S.life <= 5, fx: { par: -2, eco: -1 }, msg: '暮らしが限界に達している：毎期、政党への信頼が下がり、消費が冷え込む。' },
+    { w: (S) => S.par <= 5, fx: { ctl: -1, crt: -1 }, msg: '' },
+    { w: (S) => S.opn >= 90, fx: { ctl: -2 }, msg: '世論が熱狂している：政府は、世論に引きずられ、軍を抑えにくくなる。' },
+    { w: (S) => S.aP <= 10 || S.nP <= 10, fx: { opn: 3, grudge: 2 }, msg: '軍が弱体化している：国防への不安が高まり、軍の不満が積もる。' },
+    { w: (S) => S.ctl <= 0, fx: { crt: -2 }, msg: '' },
+    { w: (S) => S.crt <= 10, fx: { par: -1 }, msg: '' },
+    { w: (S) => S.rel.us <= -60, fx: { res: -2, eco: -1 }, msg: '米国との関係が、極度に悪い：資源と景気が傷つく。' },
+    { w: (S) => S.rel.uk <= -60, fx: { res: -1 }, msg: '英国との関係が、極度に悪い：資源の確保が、難しくなる。' },
+    { w: (S) => S.rel.cn <= -90, fx: { eco: -1, fin: -1 }, msg: '中国との関係が、極度に悪い：中国市場を失い、景気と財政が傷つく。' },
+    { w: (S) => S.rel.su <= -60, fx: { mil: 1 }, msg: '' },
+  ];
+  function applyLimits(S) { LIMITS.forEach((l) => { if (l.w(S)) addFx(S, l.fx); }); }
+  // いま働いている代償の説明（画面に出す。隠れた値の限界は、出さない）
+  function limitMsgs(S) {
+    const a = S.fin <= 0 ? ['財政が尽きている：毎期、生活と政党への信頼が下がる（緊縮財政で、立て直せる）。'] : [];
+    return a.concat(LIMITS.filter((l) => l.msg && l.w(S)).map((l) => l.msg));
+  }
   function endPeriod(S) {
     // 毎期の自然な動き（設計値。仕様書17章）。値が上限・下限に張りつかないようにするための、平均への戻りを含む
     S.life = S.life + Math.round((S.eco - 50) / 20);          // 景気が暮らしに響く
     if (S.life < 35) S.par -= 1;                              // 暮らしが苦しいと、政党への不信が積もる
-    S.fin += Math.round((S.eco - 40) / 8) - Math.round((S.mil - 40) / 15);   // 景気が財政を支え、軍事費の比率が、財政にのしかかる
+    // 財政：景気が支え、軍事費の比率が重くのしかかる。ただし、戦時の臨時軍事費は、国債でまかなわれたので、一般の財政への負担は、毎期 2 までとする
+    S.fin += Math.round((S.eco - 40) / 8) - Math.min(2, Math.round((S.mil - 40) / 15));
+    if (S.fin <= 0) { S.life -= 2; S.par -= 2; S.broke = (S.broke || 0) + 1; }   // 財政が尽きた期は、暮らしと政党への信頼が、傷つく（財政の破綻の代償。仕様書22章）
+    applyLimits(S);
+    // 軍事費の比率（帝国書院の統計表に合わせた、設計値。仕様書21章）：日中戦争で臨時軍事費が膨らみ、太平洋戦争でさらに膨らむが、国家財政に占める比率は、8割台で頭打ちになる
+    if (S.flags.china_war && S.mil < 75) S.mil += 2;
+    if (S.flags.war_us) S.mil += 1;
+    if (S.mil > 78) S.mil -= Math.round((S.mil - 78) / 3);
     S.eco += Math.round((50 - S.eco) / 25);                   // 景気は、ゆっくり平均へ戻る
     if (S.flags.china_war) S.quag += 4;                       // 日中戦争が続くと、戦いは、泥沼になっていく（泥沼度。画面には出さない）
     if (S.flags.war_us) {                                     // 戦時の、毎期の消耗（設計値。仕様書19章）
@@ -94,6 +133,8 @@
       S.stam -= 4;
       S.resist -= Math.round(S.home / 30);                   // 本土の被害が重なると、降伏への抵抗は、弱まる
     }
+    // 軍の不満の積み重ね（隠れた値。仕様書21章）：軍の傾き・協調や軍縮の方針・良い対米関係が、軍と右翼の不満をためる。毎期、少し冷める
+    S.grudge += Math.round(Math.max(0, (S.aL + S.nL) / 2) / 10) + (S.policyLast === 'coop' || S.policyLast === 'disarm' ? 2 : 0) + (S.rel.us > 40 ? 1 : 0) - 2;
     S.opn -= Math.round((S.opn - 35) / 10);                   // 世論の熱は、冷めていく
     S.aL -= Math.round(S.aL / 12); S.nL -= Math.round(S.nL / 12);      // 軍の傾きも、放っておけば、少しずつ戻る
     normalize(S);
@@ -107,7 +148,9 @@
     const f = S.flags;
     let id;
     if (f.war_us) id = f.early_peace ? 'E03' : (f.honto_kessen || !f.accepted) ? 'E02' : 'E01';
+    else if (f.coup_success) id = 'E10';
     else if (f.north_attack) id = 'E09';
+    else if (f.ally_join) id = 'E08';
     else if (f.china_war) id = f.china_settled ? 'E05' : 'E04';
     else if (f.manchu_war) id = 'E06';
     else id = 'E07';
@@ -115,6 +158,8 @@
     // タグ：体制と、記録（被害を、評価や得点にはしない。起きたことを、事実として記す）
     const tags = [];
     tags.push(f.party_keep ? '政党政治：新体制のなかに存続' : f.yokusan ? '政党政治：解散（翼賛体制）' : '政党政治：存続');
+    if (f.coup_success) tags.push('軍事政権（クーデターのあと）');
+    if (S.broke >= 3) tags.push('財政が尽きた期：' + S.broke + '期');
     if (f.war_us) {
       const h = S.home;
       tags.push('本土が受けた被害：' + (h < 15 ? '小さい' : h < 45 ? '中程度' : h < 75 ? '大きい' : '極めて大きい'));
@@ -176,7 +221,7 @@
     return {
       id: ev.id, title: ev.title, cat: ev.cat, text: ev.text, solemn: !!ev.solemn, v: ev.v,
       choices: ev.choices.map((ch, i) => {
-        const why = gateFail(S, ch.gate);
+        const why = gateFail(S, choiceGate(ch));
         return { i, label: ch.label, ok: !why, reason: why, check: checkInfo(S, ch), fx: ev.solemn ? null : sum(bs.fx, ch.fx), rel: ev.solemn ? null : sum(bs.rel, ch.rel),
           win: ch.win ? sum(bs.fx, ch.win.fx) : null, lose: ch.lose ? sum(bs.fx, ch.lose.fx) : null };
       }),
@@ -192,7 +237,7 @@
     if (S.phase !== 'event' || !S.cur) return false;
     const ev = EV[S.cur];
     const ch = ev.choices[idx];
-    if (!ch || gateFail(S, ch.gate)) return false;
+    if (!ch || gateFail(S, choiceGate(ch))) return false;
     const before = snap(S);
     S.prev = before;
     // 事件そのものの影響（選択に関わらず起きる）
@@ -208,6 +253,7 @@
     (res.flags || ch.flags || []).forEach((f) => { S.flags[f] = 1; });
     (res.clear || []).forEach((f) => { delete S.flags[f]; });
     if (ev.cab) S.cab = ev.cab;
+    if (res.cab) S.cab = res.cab;
     normalize(S);
     S.prs = calcPressure(S);
     const text = res.chron || ch.chron || '';
@@ -258,7 +304,7 @@
     R = RNG.make(seed);
     const st = DATA_START;
     const S = { ver: VER, seed: String(seed), p: 0, phase: 'policy', queue: [], cur: null, outcome: null, log: [], flags: {}, done: {}, cd: {},
-      cab: Object.assign({}, st.cab), rel: Object.assign({}, st.rel), coop: 0, picks: {}, drawnTried: false, policyLast: null, prev: null, rc: 0, result: null, prs: 0 };
+      cab: Object.assign({}, st.cab), rel: Object.assign({}, st.rel), coop: 0, broke: 0, picks: {}, drawnTried: false, policyLast: null, prev: null, rc: 0, result: null, prs: 0 };
     VIS.concat(HID).forEach((k) => { S[k] = st[k]; });
     S.prs = calcPressure(S);
     startPeriod(S, 0);
@@ -290,5 +336,5 @@
     const statWhen = (w) => !!w && (Object.keys(w.min || {}).length || Object.keys(w.max || {}).length);
     return DATA_EVENTS.filter((e) => e.kind === 'fixed' && e.p === S.p && !e.alt && !e.solemn && !statWhen(e.when) && seen[e.id] && whenOk(S, e.when)).map((e) => e.title);
   }
-  g.Engine = { periodText, omens, judge, VIS, HID, RELS, begin, attach, doPolicy, doChoice, ack, policies, currentEvent, news, eraDate, calcPressure, histChoice, snap, LAST };
+  g.Engine = { limitMsgs, periodText, omens, judge, VIS, HID, RELS, begin, attach, doPolicy, doChoice, ack, policies, currentEvent, news, eraDate, calcPressure, histChoice, snap, LAST };
 })(typeof window !== 'undefined' ? window : globalThis);

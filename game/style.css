@@ -108,3 +108,7 @@ button{touch-action:manipulation}
   .acts{gap:4px}
   .acts .btn{min-height:40px;padding:3px 8px}
 }
+
+.info .warn{font-size:12px;margin-top:3px;color:var(--warn)}
+
+.chip[data-k]{cursor:pointer}

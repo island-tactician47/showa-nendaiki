@@ -26,20 +26,22 @@
   // 開始値（1921年11月）。設計値。
   g.DATA_START = {
     fin: 45, eco: 40, life: 45, opn: 35, par: 60, aP: 65, aL: 0, nP: 70, nL: -10,
-    res: 70, crt: 60, ctl: 55, mil: 50, quag: 0, war: 0, stam: 0, home: 0, peace: 0, resist: 0,
+    res: 70, crt: 60, ctl: 55, mil: 53, quag: 0, grudge: 0, war: 0, stam: 0, home: 0, peace: 0, resist: 0,
     rel: { us: -10, uk: 30, cn: -35, su: -30 },
     cab: { name: '臨時の内閣（原首相の暗殺直後）', type: '臨時', pm: '—' },
   };
   // 毎期1つ選ぶ方針（試作では8つ。仕様書の一覧のうち、軍縮・財政・外交・内政の主なもの）
   g.DATA_POLICIES = [
     { id: 'austerity', label: '緊縮財政', desc: '財政+6 景気−3 生活−2', fx: { fin: 6, eco: -3, life: -2, mil: -2 } },
-    { id: 'stimulus', label: '積極財政', desc: '景気+4 生活+1 財政−5', fx: { eco: 4, life: 1, fin: -5 } },
+    { id: 'stimulus', label: '積極財政', desc: '景気+4 生活+1 財政−5', fx: { eco: 4, life: 1, fin: -5 },
+      gate: [{ stat: 'fin', min: 8, reason: '財政が足りず、選べない（緊縮財政で、財政を立て直せる）' }] },
     { id: 'disarm', label: '軍縮を進める', desc: '財政+3 陸海軍の力−3 軍の不満が募る', fx: { mil: -4, fin: 3, aP: -3, nP: -3, aL: 2, nL: 2 },
       gate: [{ stat: 'ctl', min: 35, reason: '軍が反対して選べない（統制力が足りない）' }] },
-    { id: 'arm', label: '軍備を増強する', desc: '陸海軍の力+3 財政−4', fx: { aP: 3, nP: 3, mil: 4, fin: -4, aL: -1, nL: -1 } },
-    { id: 'coop', label: '協調外交', desc: '米英との関係+3 世論−2', fx: { opn: -2 }, rel: { us: 3, uk: 3 } },
-    { id: 'hard', label: '強硬外交', desc: '世論+4 米英中との関係−3', fx: { opn: 4 }, rel: { us: -3, uk: -3, cn: -3 } },
-    { id: 'social', label: '社会・労働政策', desc: '生活+4 財政−3', fx: { life: 4, fin: -3 } },
+    { id: 'arm', label: '軍備を増強する', desc: '陸海軍の力+3 財政−4 軍の不満がやわらぐ', fx: { aP: 3, nP: 3, mil: 4, fin: -4, aL: -1, nL: -1, grudge: -3 } },
+    { id: 'coop', label: '協調外交', desc: '米英との関係+3 世論−2 軍の不満', fx: { opn: -2, aL: 1, nL: 1 }, rel: { us: 3, uk: 3 } },
+    { id: 'hard', label: '強硬外交', desc: '世論+4 米英中との関係−3 軍の不満がやわらぐ', fx: { opn: 4, grudge: -2 }, rel: { us: -3, uk: -3, cn: -3 } },
+    { id: 'social', label: '社会・労働政策', desc: '生活+4 財政−3', fx: { life: 4, fin: -3 },
+      gate: [{ stat: 'fin', min: 6, reason: '財政が足りず、選べない（緊縮財政で、財政を立て直せる）' }] },
     { id: 'rest', label: '静観', desc: '大きな変化はない', fx: {} },
   ];
   // 区切り：ここまでで終わる（最後の期のあとに、「ここまで」の画面を出す）。区切りごとに、確認の項目も入れ替える
