@@ -48,6 +48,22 @@ function collect() {
       }
     }
   }
+  // 反動の予兆の事件（軍の不満の段階ごと）は、通常の自動プレイでは出にくいので、状態を作って画面を確かめる（結果の画面は、選択肢ごと）
+  [['army_murmur', 10, 6], ['tosui_dispute', 14, 12], ['threat_warning', 18, 15], ['coup_rumor', 30, 30]].forEach(([id, p, gr]) => {
+    const ev = DATA_EVENTS.find(e => e.id === id);
+    ev.choices.forEach((c, j) => {
+      const S = Engine.begin('forced');
+      S.p = p; S.grudge = gr; S.queue = []; S.cur = id; S.phase = 'event';
+      keep(S, 'event@' + id, 1);
+      Engine.doChoice(S, j);
+      keep(S, 'result@' + id + '#' + j, 1);
+    });
+  });
+  // 方針の画面：軍の不満の警告と、過熱の警告が、重なる場合
+  [['grudge30_hot', 30, 90], ['grudge17_hot', 17, 80], ['grudge9', 9, 50]].forEach(([k, gr, eco]) => {
+    const S = Engine.begin('forced2'); S.grudge = gr; S.eco = eco; S.bust = S.p;
+    keep(S, 'policy@' + k, 1);
+  });
   return out;
 }
 """

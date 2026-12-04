@@ -127,6 +127,11 @@
   // いま働いている代償の説明（画面に出す。隠れた値の限界は、出さない）
   function limitMsgs(S) {
     const a = S.fin <= 0 ? [{ t: '財政が尽きている：毎期、生活と政党への信頼が下がる（緊縮財政で、立て直せる）。', good: false }] : [];
+    // 軍の不満の度合い（数字は出さない。段階を、言葉で）
+    const gr = S.grudge;
+    if (gr >= 26) a.push({ t: '軍の不満が、極めて高い：政府を倒そうとする動きが、現実味を帯びている。', good: false });
+    else if (gr >= 16) a.push({ t: '軍の不満が、高まっている：政府への反発が、強まっている。', good: false });
+    else if (gr >= 8) a.push({ t: '軍の内部に、不満がくすぶっている。', good: false });
     if (S.bust === S.p) a.unshift({ t: '反動恐慌が起きた：過熱した景気が急に冷え込み、財政と暮らしが傷ついた。', good: false });
     return a.concat(LIMITS.filter((l) => l.msg && l.w(S)).map((l) => ({ t: l.msg, good: false })), BONUSES.filter((b) => b.w(S)).map((b) => ({ t: b.msg, good: true })));
   }
@@ -209,7 +214,8 @@
 
   /* ---- 方針 ---- */
   function policies(S) {
-    return DATA_POLICIES.map((p) => { const why = gateFail(S, p.gate); return { id: p.id, label: p.label, desc: p.desc, ok: !why, reason: why }; });
+    // 軍の不満が高いときに、協調外交・軍縮を選ぶと、さらに積もる。選ぶ前に、知らせる（数字は出さない）
+    return DATA_POLICIES.map((p) => { const why = gateFail(S, p.gate); return { id: p.id, label: p.label, desc: p.desc + ((p.id === 'coop' || p.id === 'disarm') && S.grudge >= 10 ? '　※軍の不満が高い間は、さらに積もる' : ''), ok: !why, reason: why }; });
   }
   function doPolicy(S, id) {
     if (S.phase !== 'policy') return false;
