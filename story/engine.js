@@ -10,7 +10,7 @@
   const EV = {};
   DATA_EVENTS.forEach((e) => { EV[e.id] = e; });
   const LAST = P.length - 1;
-  const VER = 8;                                              // 保存データの版。形が変わったら上げる（古い保存は、開始画面に戻る）
+  const VER = 9;                                             // 保存データの版。形が変わったら上げる（古い保存は、開始画面に戻る）
   let R = null;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -95,6 +95,8 @@
     }
   }
   /* 値が限界に達したときの代償（毎期の終わりに。設計値。仕様書23章）。史実の道の、事件の起き方を変えないよう、開戦圧力に効く値（軍の傾き）への影響は、最小限にしている */
+  const HOT_ECO = 75, BUST_ECO = 85, BUST_CHANCE = 0.3;
+  const hot = (S) => S.eco >= HOT_ECO && !S.flags.china_war && !S.flags.war_us;
   const LIMITS = [
     { w: (S) => S.eco <= 5, fx: { fin: -2, life: -2 }, msg: '景気が底をついている：毎期、財政と暮らしが傷つく。' },
     { w: (S) => S.life <= 5, fx: { par: -2 }, msg: '暮らしが限界に達している：毎期、政党への信頼が下がる。' },
@@ -107,6 +109,9 @@
     { w: (S) => S.rel.uk <= -60, fx: { res: -1 }, msg: '英国との関係が、極度に悪い：資源の確保が、難しくなる。' },
     { w: (S) => S.rel.cn <= -90, fx: { fin: -1 }, msg: '中国との関係が、極度に悪い：中国市場を失い、財政が傷つく。' },
     { w: (S) => S.rel.su <= -60, fx: { mil: 1 }, msg: '' },
+    // 景気の過熱（設計値。仕様書25章）：物価が上がり、暮らしが苦しくなる。戦時の軍需による押し上げは、別の仕組み（統制と物資不足）で扱うので、ここには含めない
+    { w: (S) => hot(S) && S.eco < BUST_ECO, fx: { life: -1 }, msg: '景気が過熱している：物価が上がり、暮らしが苦しくなる。このままでは、反動が来る。' },
+    { w: (S) => hot(S) && S.eco >= BUST_ECO, fx: { life: -1 }, msg: '景気が過熱しすぎている：物価の上昇が続き、反動の恐慌が、いつ起きてもおかしくない。' },
   ];
   function applyLimits(S) { LIMITS.forEach((l) => { if (l.w(S)) addFx(S, l.fx); }); }
   /* 景気・生活が高いことの見返り（毎期。設計値。仕様書24章）。昭和恐慌と農村の窮乏は、青年将校や右翼の不満の背景だった。暮らしが安定していれば、その動きは広がりにくい */
@@ -122,6 +127,7 @@
   // いま働いている代償の説明（画面に出す。隠れた値の限界は、出さない）
   function limitMsgs(S) {
     const a = S.fin <= 0 ? [{ t: '財政が尽きている：毎期、生活と政党への信頼が下がる（緊縮財政で、立て直せる）。', good: false }] : [];
+    if (S.bust === S.p) a.unshift({ t: '反動恐慌が起きた：過熱した景気が急に冷え込み、財政と暮らしが傷ついた。', good: false });
     return a.concat(LIMITS.filter((l) => l.msg && l.w(S)).map((l) => ({ t: l.msg, good: false })), BONUSES.filter((b) => b.w(S)).map((b) => ({ t: b.msg, good: true })));
   }
   function endPeriod(S) {
@@ -140,6 +146,8 @@
     if (S.flags.war_us && S.stam < 30) { S.life -= 1; S.eco -= 2; }
     if (S.flags.china_war && S.p <= 43) S.eco += 2;
     applyBonuses(S);
+    // 過熱しすぎた景気は、反動の恐慌を起こすことがある（1920年の反動恐慌のように。設計値。仕様書25章）。次の期の画面に、知らせる
+    if (hot(S) && S.eco >= BUST_ECO && R.chance(BUST_CHANCE)) { S.eco -= 25; S.fin -= 5; S.life -= 4; S.bust = S.p + 1; }
     // 軍事費の比率（帝国書院の統計表に合わせた、設計値。仕様書21章）：日中戦争で臨時軍事費が膨らみ、太平洋戦争でさらに膨らむが、国家財政に占める比率は、8割台で頭打ちになる
     if (S.flags.china_war && S.mil < 75) S.mil += 2;
     if (S.flags.war_us) S.mil += 1;
